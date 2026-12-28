@@ -45,7 +45,7 @@ canvas#c{width:100%;aspect-ratio:9/16;border-radius:18px;background:#000;display
 <div class="sky" id="sky" aria-hidden="true"></div>
 <header><p style="margin:0 0 12px;font:800 22px Sora,sans-serif;color:var(--gold)">Red Clips</p><h1>Tus videos del día, de una sola vez</h1><p>Sube los trailers de Stranger Than Heaven y salen tus clips, o sube el papel de un cliente y salen varias versiones de su reel.</p></header>
 <main>
-<section class="p" style="grid-column:1/-1"><a class="big" href="editor.html" style="text-decoration:none;text-align:center">Abrir editor de video</a></section>
+<section class="p" style="grid-column:1/-1"><a class="big" href="editor.html" style="text-decoration:none;text-align:center">Abrir RedClips Studio · editor de video</a></section>
 <div class="col">
 <div class="mit"><button id="m1" aria-pressed="true"><b>Clips de trailers</b><small>Subes videos y salen hasta 7 clips</small></button><button id="m2" aria-pressed="false"><b>Reel del brief</b><small>Subes el papel del cliente y salen hasta 5 versiones</small></button></div>
 <section class="p" id="bsec"><h2>Sube el papel del cliente</h2>
@@ -67,13 +67,13 @@ canvas#c{width:100%;aspect-ratio:9/16;border-radius:18px;background:#000;display
 <label class="drop" id="drop"><b>Toca o suelta aquí tus videos</b><small>Uno o varios. No salen de tu compu.</small><input type="file" id="files" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv,.3gp,.avi,.ts,.mts" multiple></label>
 <label class="drop" id="logoDrop"><b>Subir logo de tu marca</b><small>Para tus Reels, Shorts y TikTok. PNG transparente recomendado.</small><input type="file" id="logo" accept="image/*" multiple></label>
 <p>¿No los tienes? Bájalos de aquí: <a href="https://drive.google.com/drive/folders/1C_5F4q4yJeBntC8fs7fMGhhmNkXAv0-d" target="_blank" rel="noopener">Trailers</a> · <a href="https://drive.google.com/drive/folders/1OWgQtLPWgpppHEt9CpuzzNMa4y6EkntN" target="_blank" rel="noopener">Gameplays</a></p><div class="vids" id="vids"></div></section>
-<section class="p"><h2>2. Logos</h2><p id="lt">Los tres del juego ya están puestos. No tienes que subir nada. Uno va en bolita, fijo en la esquina, durante todo el clip.</p><div class="lg" id="lg"></div><div class="row"><button id="lq" hidden>Restaurar logos originales</button></div></section>
+<section class="p"><h2>2. Logos</h2><p id="lt">Los tres del juego ya están puestos. No tienes que subir nada. Tu logo aparecerá grande en la esquina durante cada clip y completo al final.</p><div class="lg" id="lg"></div><label>Tamaño del logo en la esquina <input id="logoScale" type="range" min="18" max="44" value="32" step="1"></label><div class="row"><button id="lq" hidden>Restaurar logos originales</button></div></section>
 <section class="p"><h2>3. Cómo los quieres</h2>
 <div class="g3">
 <label>Cuántos clips<select id="n"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option selected>7</option></select></label>
-<label>Duración<select id="dur"><option value="4">18 segundos</option><option value="5">22 segundos</option><option value="6" selected>26 segundos</option><option value="8">34 segundos</option></select></label>
+<label>Duración<select id="dur"><option value="15s">15 segundos</option><option value="17s">17 segundos</option><option value="4">18 segundos</option><option value="5">22 segundos</option><option value="6" selected>26 segundos</option><option value="8">34 segundos</option></select></label>
 <label>Cómo se ve<select id="fit"><option value="1">Escena completa</option><option value="0">Pantalla llena</option></select></label>
-<label>Calidad<select id="q"><option value="1">Normal</option><option value="1.5">Full HD</option></select></label></div>
+<label>Calidad<select id="q"><option value="1">HD · 720 × 1280</option><option value="1.5" selected>Full HD · 1080 × 1920</option></select></label></div>
 <label>Frases del inicio, una por línea: la primera va en el clip 1, la segunda en el 2…<textarea id="tx" rows="7">¿Snoop Dogg, Ado, Tori Kelly y Tupac en un mismo juego?
 ¿Tú aguantarías esta pelea?
 Mira cómo se pelea en este juego
@@ -112,9 +112,9 @@ const img=s=>{const i=new Image();i.src=s;return i},LG={h:img(LOGOS.h),v:img(LOG
 const hu=[['#fef3c7','#f0abfc','#7c3aed'],['#ccfbf1','#5eead4','#2563eb'],['#fce7f3','#f472b6','#7e22ce'],['#fef9c3','#f5d38a','#b45309']],R=(a,b)=>a+Math.random()*(b-a);
 $('sky').innerHTML=Array.from({length:innerWidth<800?8:15},(_,i)=>{const c=hu[i%4],z=R(24,i<4?110:60);return `<svg viewBox="0 0 60 80" width="${z}" style="left:${R(0,96)}%;top:${R(2,92)}%;opacity:${R(.35,.8)};--d:${R(8,17)}s;--x:${R(-50,50)}px;filter:drop-shadow(0 0 14px ${c[1]}99)"><polygon points="30,0 58,26 30,34" fill="${c[1]}"/><polygon points="30,0 2,26 30,34" fill="${c[0]}"/><polygon points="2,26 30,34 30,80" fill="${c[1]}" opacity=".85"/><polygon points="58,26 30,34 30,80" fill="${c[2]}"/></svg>`}).join('');
 /* recordar lo escrito */
-const CAMPOS=['n','dur','fit','q','tx','mute','fx','sub','d'];
-try{const m=JSON.parse(localStorage.getItem('clips-sth')||'{}');for(const k of CAMPOS)if(k in m)$(k)[$(k).type==='checkbox'?'checked':'value']=m[k]}catch(e){}
-addEventListener('input',()=>{try{localStorage.setItem('clips-sth',JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))))}catch(e){}boton()});
+const CAMPOS=['n','dur','fit','q','tx','mute','fx','sub','d','logoScale'];
+try{const saved=localStorage.getItem('clips-sth-v2'),m=JSON.parse(saved||localStorage.getItem('clips-sth')||'{}');if(!saved)delete m.q;for(const k of CAMPOS)if(k in m)$(k)[$(k).type==='checkbox'?'checked':'value']=m[k]}catch(e){}
+addEventListener('input',()=>{try{localStorage.setItem('clips-sth-v2',JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))))}catch(e){}boton()});
 const boton=()=>{$('go').textContent=busy?'Trabajando…':$('n').value==='1'?'Crear mi clip':'Crear mis '+$('n').value+' clips'};boton();
 const di=(t,p)=>{$('st').textContent=t;if(p!=null)$('bar').style.width=Math.round(p*100)+'%'};
 /* reloj que no se duerme si cambias de pestaña */
@@ -129,7 +129,7 @@ const pone=fs=>{archivos=[...fs].filter(f=>f.type.startsWith('video/')||/\.(mp4|
 $('files').onchange=()=>{if(busy)di('Espera a que termine, o toca Detener, y vuelve a subirlos.');else pone($('files').files);$('files').value=''};
 for(const n of['dragover','dragleave','drop'])$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.toggle('on',n==='dragover');if(n==='drop')busy?di('Espera a que termine, o toca Detener, y vuelve a subirlos.'):pone(e.dataTransfer.files)});
 function verLogos(){const L=propio?[...new Set([propio.h,propio.v,propio.f])]:[LG.h,LG.v,LG.f];$('lg').replaceChildren(...L.map(x=>{const i=img(x.src||x.toDataURL());i.alt='Logo que saldrá en los clips';return i}));$('lq').hidden=!propio;if(!busy){T=1;cierre(1)}}
-$('logo').onchange=async()=>{const fs=[...$('logo').files].slice(0,3);if(!fs.length)return;const L=[],m=[];for(const f of fs){const i=img(URL.createObjectURL(f));try{await i.decode();L.push(limpia(i))}catch(e){m.push(f.name)}}$('logo').value='';
+$('logo').onchange=async()=>{const fs=[...$('logo').files].slice(0,3);if(!fs.length)return;const L=[],m=[];for(const f of fs){const i=img(URL.createObjectURL(f));try{await i.decode();const full=document.createElement('canvas');full.width=i.naturalWidth;full.height=i.naturalHeight;full.getContext('2d').drawImage(i,0,0);L.push(full)}catch(e){m.push(f.name)}finally{URL.revokeObjectURL(i.src)}}$('logo').value='';
  if(L.length){L.sort((a,b)=>b.width/b.height-a.width/a.height);propio={h:L[0],v:L[L.length-1],f:L.length>2?L[1]:L[L.length-1]};verLogos()}
  $('lt').textContent=(L.length?'Van a salir '+(L.length>1?'estos '+L.length+' logos.':'este logo.'):'No cambié los logos.')+(m.length?' No pude abrir: '+m.join(', ')+'.':'')};
 $('lq').onclick=()=>{propio=null;$('lt').textContent='Los tres del juego ya están puestos. No tienes que subir nada.';verLogos()};
@@ -157,7 +157,7 @@ async function busca(){
    v.pause();v.playbackRate=1;v.muted=false}
   const mm=Math.max(...pts.map(p=>p.m))||1,mv=Math.max(...pts.map(p=>p.vol))||1,cand=[];
   for(let i=0;i+LEN*2<=pts.length;i++)cand.push({v:vi,t:i/2,fs:pts.slice(i,i+LEN*2).map(p=>p.f).filter(Boolean),s:pts.slice(i,i+LEN*2).reduce((s,p)=>s+(p.dark?-.5:p.m/mm+p.vol/mv),0)});
-  cand.sort((a,b)=>b.s-a.s);const best=[];for(const c of cand)if(best.length<80&&c.s>-1&&best.every(b=>Math.abs(b.t-c.t)>=LEN))best.push(c);
+  cand.sort((a,b)=>b.s-a.s);const best=[],add=c=>{if(best.length<80&&c.s>-1&&best.every(b=>Math.abs(b.t-c.t)>=LEN))best.push(c)};const zones=Math.min(16,Math.max(1,Math.floor(v.duration/LEN)));for(let z=0;z<zones;z++){const section=cand.filter(c=>Math.min(zones-1,Math.floor(c.t/v.duration*zones))===z);let count=0;for(const c of section){const before=best.length;add(c);if(best.length>before&&++count>=4)break}}for(const c of cand)add(c);
   if(!best.length)throw Error('no pude ver sus escenas');
   ac.createMediaElementSource(v).connect(dest);vids.push(v);segs.push(...best)
  }catch(e){malos.push(f.name+' ('+(e.message||'no carga')+')')}}
@@ -170,44 +170,56 @@ async function busca(){
  for(const s of segs){s.on=true;await seek(vids[s.v],s.t+1,8000);x.drawImage(vids[s.v],0,0,240,135);const e=document.createElement('button');e.className='s on';e.setAttribute('aria-pressed','true');const i=img(k.toDataURL('image/jpeg',.7));i.alt='';e.append(i,`Video ${s.v+1}, ${Math.floor(s.t/60)}:${String(Math.floor(s.t%60)).padStart(2,'0')}`);e.onclick=()=>{if(busy)return;s.on=!s.on;e.classList.toggle('on',s.on);e.setAttribute('aria-pressed',s.on)};$('list').append(e)}
  $('esc').hidden=false;return malos}
 /* repartir escenas: cada clip abre con una de las más fuertes y no repite si alcanza */
-function reparte(n,k){const A=segs.filter(s=>s.on);if(!A.length)return [];
- const uso=new Map(A.map(s=>[s,0])),mitad=Math.ceil(A.length/2),P=Array.from({length:n},()=>[]);
- /* siempre k escenas por clip (26 s completos); usa primero las que nadie usó y repite lo menos posible */
- const coge=(i,j)=>{let m=null,mv=1/0;A.forEach((s,x)=>{const dentro=P[i].includes(s);if(dentro&&A.length>=k)return;const v=uso.get(s)*10+(dentro?100:0)+(j===0?x/A.length:((x>=mitad)===(j%2===1)?0:1))+Math.random()*.01;if(v<mv){mv=v;m=s}});if(m){P[i].push(m);uso.set(m,uso.get(m)+1)}};
- for(let j=0;j<k;j++)for(let i=0;i<n;i++)coge(i,j);
- return P.map(([a,...r])=>[a,...r.sort((x,y)=>x.v-y.v||x.t-y.t)])}
+function reparte(n,k,prev=[],avoid=[]){
+ const A=segs.filter(s=>s.on);if(A.length<k||k<2)return [];
+ const uso=new Map(A.map(s=>[s,prev.filter(x=>x===s).length])),P=Array.from({length:n},()=>[]);
+ const pos=s=>(vids.slice(0,s.v).reduce((t,v)=>t+(v.duration||0),0)+s.t)/Math.max(1,vids.reduce((t,v)=>t+(v.duration||0),0));
+ const strength=Math.max(1,...A.map(s=>s.s||0)),targets=[.07,.83,.38,.96,.22,.65,.48,.12],count=Math.min(k,A.length),delta=(a,b)=>a.v===b.v?Math.abs(a.t-b.t):Infinity;
+ for(let j=0;j<count;j++){for(let i=0;i<n;i++){const p=P[i],available=A.filter(s=>!p.includes(s));if(!available.length)continue;
+ const distant=available.filter(s=>p.every(x=>delta(s,x)>=Math.max(LEN*2,Math.min(30,(vids[s.v]?.duration||0)*.06)))),wide=distant.filter(s=>p.every(x=>Math.abs(pos(s)-pos(x))>=.10)),pool=wide.length?wide:distant,target=targets[(j+i*3)%targets.length];if(!pool.length)continue;
+ const score=s=>{const gap=p.length?Math.min(...p.map(x=>delta(s,x))):Infinity;return -uso.get(s)*12-(avoid.includes(s)?3:0)+(s.s||0)/strength*(j===0?5:2.2)-Math.abs(pos(s)-target)*(j===0?1:4)+(gap>=LEN*3?2:0)};
+ const winner=pool.reduce((best,s)=>score(s)>score(best)?s:best);p.push(winner);uso.set(winner,uso.get(winner)+1);
+ }}return P.filter(p=>p.length===count&&p.length>=2);
+}
 /* dibujo */
 const al=(a,b)=>Math.max(0,Math.min(1,(T-a)/.3,(b-T)/.25));
 function pon(i,w,y,o,ctr){if(o<=0||!i.width)return;const h=i.height*w/i.width;g.globalAlpha=o;g.shadowColor='#000';g.shadowBlur=22*S;g.drawImage(i,360-w/2,ctr?y-h/2:y,w,h);g.drawImage(i,360-w/2,ctr?y-h/2:y,w,h);g.shadowBlur=0;g.globalAlpha=1}
 function texto(t,y,z,max){g.font=`800 ${z}px Sora,system-ui,sans-serif`;const L=[''];for(const w of t.trim().split(/\s+/)){const i=L.length-1,u=(L[i]+' '+w).trim();if(L[i]&&g.measureText(u).width>max)L.push(w);else L[i]=u}
  g.textAlign='center';g.lineJoin='round';g.lineWidth=z*.24;g.strokeStyle='#000';g.fillStyle='#fff';const y0=y-(L.length-1)*z*.6;L.forEach((l,i)=>{g.strokeText(l,360,y0+i*z*1.2);g.fillText(l,360,y0+i*z*1.2)})}
 /* logo en bolita, fijo en la esquina */
-function bola(){const i=(propio||LG).v,x=100,y=165,q=64;if(!i.width)return;const e=(q*2-26)/Math.hypot(i.width,i.height)*1.08;g.shadowColor='#000';g.shadowBlur=18*S;g.beginPath();g.arc(x,y,q,0,7);g.fillStyle='#08060f';g.fill();g.shadowBlur=0;g.lineWidth=4;g.strokeStyle='#f5d38a';g.stroke();g.drawImage(i,x-i.width*e/2,y-i.height*e/2,i.width*e,i.height*e)}
-function encima(){bola();const fin=DUR-FIN,m=5+(fin-5)*.5,H=(propio||LG).h,V=(propio||LG).v,an=(i,a,b)=>Math.min(a,b*i.width/i.height);
- if(FR&&T<5.1){g.globalAlpha=Math.max(0,Math.min(1,(5.1-T)/.2));texto(FR,340,50,620);g.globalAlpha=1}
- if(FR)pon(H,an(H,560,150),885,al(-.1,5.2));else pon(V,an(V,250,230),150,al(-.1,5.2));
- pon(V,an(V,250,230),150,al(5.3,m));pon(H,an(H,560,150),885,al(m+.1,fin));
+function bola(){const i=(propio||LG).v,d=720*(Number($('logoScale').value)||32)/100,x=28+d/2,y=54+d/2,q=d/2;if(!i.width)return;const e=(d-26)/Math.hypot(i.width,i.height);g.save();g.shadowColor='#000';g.shadowBlur=18*S;g.beginPath();g.arc(x,y,q,0,Math.PI*2);g.fillStyle='#08060f';g.fill();g.shadowBlur=0;g.lineWidth=4;g.strokeStyle='#f5d38a';g.stroke();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(i,x-i.width*e/2,y-i.height*e/2,i.width*e,i.height*e);g.restore()}
+function encima(){bola();const fin=DUR-FIN;if(FR&&T<5.1){g.globalAlpha=Math.max(0,Math.min(1,(5.1-T)/.2));texto(FR,380,50,620);g.globalAlpha=1}
  for(const l of $('sub').value.split('\n')){const r=l.match(/^\s*([\d.]+)\s*-\s*([\d.]+)\s+(.+)/);if(r&&T>=+r[1]&&T<+r[2]&&T<fin)texto(r[3],800,40,620)}}
 function pinta(v,u){g.setTransform(S,0,0,S,0,0);const w=v.videoWidth,h=v.videoHeight,fx=$('fx').checked,p=(z,c)=>c.drawImage(v,360-w*z/2,640-h*z/2,w*z,h*z),z2=fx?1+.05*u/LEN:1;
  g.fillStyle='#000';g.fillRect(0,0,720,1280);
  if($('fit').value==='1'){/* fondo borroso en chico: liviano para la compu */const a=Math.max(72/w,128/h);bx.filter='blur(3px) brightness(.5)';bx.drawImage(v,36-w*a/2,64-h*a/2,w*a,h*a);g.imageSmoothingQuality='high';g.drawImage(bk,0,0,720,1280);p(Math.min(720/w,1280/h)*z2,g)}else p(Math.max(720/w,1280/h)*z2,g);
  if(fx&&u<.12&&T>.2){g.fillStyle=`rgba(255,255,255,${.4*(1-u/.12)})`;g.fillRect(0,0,720,1280)}encima()}
 const bk=document.createElement('canvas');bk.width=72;bk.height=128;const bx=bk.getContext('2d');
-function cierre(u){g.setTransform(S,0,0,S,0,0);g.fillStyle='#000';g.fillRect(0,0,720,1280);const i=(propio||LG).f,w=Math.min(520,560*i.width/i.height)*(1+.03*u);pon(i,w,640,Math.max(0,Math.min(1,u/.25,(FIN-u)/.6)),true)}
+function cierre(u){g.setTransform(S,0,0,S,0,0);g.fillStyle='#000';g.fillRect(0,0,720,1280);const i=(propio||LG).f;if(!i.width||!i.height)return;const w=Math.min(690,1200*i.width/i.height),h=w*i.height/i.width;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(i,(720-w)/2,(1280-h)/2,w,h)}
 /* grabar un clip */
+const sceneCount=()=>['15s','17s'].includes($('dur').value)?4:Number($('dur').value);
+const sceneLength=()=>({ '15s':3.25, '17s':3.75 }[$('dur').value]||LEN);
 async function graba(plan,frase,av){
- FR=frase;DUR=plan.length*LEN+FIN;const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const sceneLen=sceneLength(); FR=frase;DUR=plan.length*sceneLen+FIN;const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  const st=$('c').captureStream(30);if(!$('mute').checked)dest.stream.getAudioTracks().forEach(t=>st.addTrack(t.clone()));
- const r=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:S>1?12e6:8e6}),data=[];r.ondataavailable=e=>e.data.size&&data.push(e.data);const fin=new Promise(ok=>r.onstop=ok);let base=0,on=false;
+ const r=new MediaRecorder(st,{...(type?{mimeType:type}:{}),videoBitsPerSecond:S>1?12e6:8e6}),data=[];r.ondataavailable=e=>e.data.size&&data.push(e.data);const fin=new Promise(ok=>r.onstop=ok);let base=0,on=false;
  const sigue=()=>{if(on)r.resume();else{r.start();on=true}};
- for(const s of plan){if(parar)break;const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-LEN-.2));await seek(v,a0,15000);T=base;pinta(v,0);await v.play();sigue();let ult=-1,quieto=performance.now();
-  await cada(()=>{const u=v.currentTime-a0;if(u!==ult){ult=u;quieto=performance.now()}T=base+Math.min(u,LEN);pinta(v,u);av(T/DUR);return parar||u>=LEN||v.ended||performance.now()-quieto>6000});
-  v.pause();r.pause();base+=LEN}
+ for(const s of plan){if(parar)break;const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-sceneLen-.2));if(!await seek(v,a0,15000))throw Error('No se pudo saltar al momento elegido. Revisa el formato del video.');T=base;pinta(v,0);await v.play();sigue();let ult=-1,quieto=performance.now();
+  await cada(()=>{const u=v.currentTime-a0;if(u!==ult){ult=u;quieto=performance.now()}T=base+Math.min(u,sceneLen);pinta(v,u);av(T/DUR);return parar||u>=sceneLen||v.ended||performance.now()-quieto>6000});
+  v.pause();r.pause();base+=sceneLen}
  if(!parar){const t0=performance.now();cierre(0);sigue();await cada(()=>{const u=(performance.now()-t0)/1000;T=base+u;cierre(u);av(T/DUR);return parar||u>=FIN})}
- if(on)r.stop();else return null;await fin;st.getTracks().forEach(t=>t.stop());return parar?null:{blob:new Blob(data,{type:type.split(';')[0]}),ext:type.includes('mp4')?'mp4':'webm'}}
+ if(on)r.stop();else return null;await fin;st.getTracks().forEach(t=>t.stop());return parar?null:{blob:new Blob(data,{type:(r.mimeType||type||'video/webm').split(';')[0]}),ext:(r.mimeType||type||'video/webm').includes('mp4')?'mp4':'webm'}}
+function editarEnStudio(c,i){
+ const token=crypto.randomUUID(),url=new URL('editor.html',location.href);url.searchParams.set('clip',token);
+ const popup=window.open(url.href,'_blank');if(!popup){$('msg').textContent='Permite abrir la pestaña de Studio o descarga el clip e impórtalo allí.';return}
+ const clean=()=>{clearTimeout(timer);window.removeEventListener('message',ready)};
+ const ready=e=>{if(e.origin!==location.origin||e.source!==popup||e.data?.token!==token||e.data?.type!=='redclips:ready')return;popup.postMessage({type:'redclips:clip',token,blob:c.blob,name:nombre(i,c)},location.origin);clean()};
+ const timer=setTimeout(()=>{clean();$('msg').textContent='Studio no confirmó la recepción. Puedes descargar el clip e importarlo manualmente.'},20000);
+ window.addEventListener('message',ready);
+}
 function tarjeta(c,i){c.url&&URL.revokeObjectURL(c.url);c.url=URL.createObjectURL(c.blob);const e=c.el||(c.el=document.createElement('div'));e.className='card';const v=document.createElement('video');v.src=c.url;v.controls=true;v.playsInline=true;v.preload='metadata';
  const t=document.createElement('b');t.textContent='Clip '+(i+1);const p=document.createElement('small');p.textContent=c.frase||'Sin frase';const w=document.createElement('div');w.className='row';const a=document.createElement('button'),b=document.createElement('button');a.className='main';a.textContent='Descargar';b.textContent='Cambiar';
- a.onclick=()=>guarda(nombre(i,c),c.blob);b.onclick=()=>rehace(i);w.append(a,b);e.replaceChildren(v,t,p,w);return e}
+ a.onclick=()=>guarda(nombre(i,c),c.blob);b.onclick=()=>rehace(i);const edit=document.createElement('button');edit.textContent='Editar en Studio';edit.onclick=()=>editarEnStudio(c,i);w.append(a,b,edit);const detail=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Momentos del montaje ('+(c.plan?.length||0)+')';detail.append(sum);const list=document.createElement('ol'),ts=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'.'+Math.floor((s%1)*10);for(const s of c.plan||[]){const li=document.createElement('li');const length=c.partLen||LEN;const start=Math.max(0,Math.min(s.t,(vids[s.v]?.duration||s.t+length+.2)-length-.2));li.textContent='Video '+(s.v+1)+' · '+ts(start)+' – '+ts(start+length);list.append(li)}detail.append(list);e.replaceChildren(v,t,p,detail,w);return e}
 const nombre=(i,c)=>`red-clips-${i+1}.${c.ext}`;
 async function trabaja(f){if(busy)return;busy=true;parar=false;boton();$('go').disabled=true;$('stop').hidden=false;S=+$('q').value;$('c').width=720*S;$('c').height=1280*S;
  try{ac=ac||new AudioContext();dest=dest||ac.createMediaStreamDestination();await ac.resume();await Promise.allSettled([document.fonts.load('800 50px Sora'),...Object.values(LG).map(i=>i.decode())]);await f()}catch(e){di(e.message||'Algo falló. Intenta otra vez.',0)}
@@ -216,13 +228,13 @@ $('stop').onclick=()=>{parar=true;di('Deteniendo…')};
 const frases=()=>$('tx').value.split('\n').map(s=>s.trim()).filter(Boolean);
 $('go').onclick=()=>{if(!archivos.length){di('Primero sube al menos un video.',0);$('drop').scrollIntoView({behavior:'smooth',block:'center'});return}
  trabaja(async()=>{let malos=[];const f=archivos.map(a=>a.name+a.size+a.lastModified).join();if(f!==firma){firma='';malos=await busca()||[];if(parar)return di('Detenido.',0);firma=f}
-  const n=+$('n').value,k=+$('dur').value,P=reparte(n,k),F=frases(),hay=segs.filter(s=>s.on).length;if(!P.length)return di('Quitaste todas las escenas. Marca algunas.',0);
+  const n=+$('n').value,k=sceneCount(),P=reparte(n,k),F=frases(),hay=segs.filter(s=>s.on).length;if(P.length!==n)return di('No hay suficientes escenas separadas para montar todos los reels. Marca más momentos de diferentes partes del video o elige menos duración.',0);
   clips.forEach(c=>URL.revokeObjectURL(c.url));clips=[];$('cards').replaceChildren();$('msg').textContent='';
-  for(let i=0;i<n&&!parar;i++){const fr=F.length?F[i%F.length]:'',c=await graba(P[i],fr,u=>di(`Creando el clip ${i+1} de ${n}…`,.2+.8*(i+u)/n));if(!c)break;c.plan=P[i];c.frase=fr;clips.push(c);$('res').hidden=false;$('cards').append(tarjeta(c,i))}
+  for(let i=0;i<n&&!parar;i++){const fr=F.length?F[i%F.length]:'',c=await graba(P[i],fr,u=>di(`Creando el clip ${i+1} de ${n}…`,.2+.8*(i+u)/n));if(!c)break;c.plan=P[i];c.partLen=sceneLength();c.frase=fr;clips.push(c);$('res').hidden=false;$('cards').append(tarjeta(c,i))}
   di(parar?'Detenido. Los clips terminados están abajo.':'¡Listos! Míralos abajo.',1);
   $('msg').textContent=(quite?`Quité ${quite} partes que salían igual en varios videos. `:'')+(hay<n*k?`Solo hay ${hay} escenas distintas y para ${n} clips se necesitan ${n*k}, así que algunas se repiten. Sube más videos o pide menos clips (con ${Math.max(1,Math.floor(hay/k))} no se repite nada). `:`Ninguna escena se repite entre los clips. `)+(malos.length?'No pude abrir: '+malos.join(', ')+'. '+AYUDA:'');if(clips.length)$('res').scrollIntoView({behavior:'smooth'})})};
-const rehace=i=>trabaja(async()=>{const c=clips[i],A=segs.filter(s=>s.on),k=Math.min(+$('dur').value,A.length);if(!k)return di('Marca algunas escenas primero.',0);const otros=new Set(clips.flatMap((o,j)=>j===i?[]:o.plan)),m=A.map(s=>[Math.random()+(otros.has(s)?1:0)+(c.plan.includes(s)?2:0),s]).sort((a,b)=>a[0]-b[0]).slice(0,k).map(x=>x[1]).sort((a,b)=>b.s-a.s),[a,...r]=m,P=[a,...r.sort((x,y)=>x.v-y.v||x.t-y.t)],F=frases(),fr=F.length?F[i%F.length]:'';
- const n=await graba(P,fr,u=>di(`Rehaciendo el clip ${i+1}…`,u));if(!n)return di('Detenido.',0);Object.assign(c,n,{plan:P,frase:fr});tarjeta(c,i);di(`Clip ${i+1} listo.`,1)});
+const rehace=i=>trabaja(async()=>{const c=clips[i],A=segs.filter(s=>s.on),k=Math.min(sceneCount(),A.length);if(k<2)return di('Marca al menos dos escenas distintas.',0);const otros=clips.flatMap((o,j)=>j===i?[]:o.plan),P=reparte(1,k,otros,c.plan)[0],F=frases(),fr=F.length?F[i%F.length]:'';
+ if(!P)return di('No hay suficientes escenas separadas para rehacer el montaje.',0);const n=await graba(P,fr,u=>di(`Rehaciendo el clip ${i+1}…`,u));if(!n)return di('Detenido.',0);Object.assign(c,n,{plan:P,partLen:sceneLength(),frase:fr});tarjeta(c,i);di(`Clip ${i+1} listo.`,1)});
 /* descargar */
 let dl=null;const enClaude=!!window.claude;if(enClaude&&claude.use)claude.use('downloads').then(d=>dl=d).catch(()=>{});
 async function guarda(n,b){const m=$('msg');if(enClaude){if(!dl){m.textContent='Aquí no se puede descargar todavía. Espera unos segundos; si sigue igual, entra a esta página con tu cuenta de Claude o usa el archivo que te mandé.';return}
