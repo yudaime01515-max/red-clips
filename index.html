@@ -157,7 +157,7 @@ async function busca(){
    v.pause();v.playbackRate=1;v.muted=false}
   const mm=Math.max(...pts.map(p=>p.m))||1,mv=Math.max(...pts.map(p=>p.vol))||1,cand=[];
   for(let i=0;i+LEN*2<=pts.length;i++)cand.push({v:vi,t:i/2,fs:pts.slice(i,i+LEN*2).map(p=>p.f).filter(Boolean),s:pts.slice(i,i+LEN*2).reduce((s,p)=>s+(p.dark?-.5:p.m/mm+p.vol/mv),0)});
-  cand.sort((a,b)=>b.s-a.s);const best=[];for(const c of cand)if(best.length<80&&c.s>-1&&best.every(b=>Math.abs(b.t-c.t)>=LEN))best.push(c);
+  cand.sort((a,b)=>b.s-a.s);const best=[],add=c=>{if(best.length<80&&c.s>-1&&best.every(b=>Math.abs(b.t-c.t)>=LEN))best.push(c)};const zones=Math.min(16,Math.max(1,Math.floor(v.duration/LEN)));for(let z=0;z<zones;z++){const section=cand.filter(c=>Math.min(zones-1,Math.floor(c.t/v.duration*zones))===z);let count=0;for(const c of section){const before=best.length;add(c);if(best.length>before&&++count>=4)break}}for(const c of cand)add(c);
   if(!best.length)throw Error('no pude ver sus escenas');
   ac.createMediaElementSource(v).connect(dest);vids.push(v);segs.push(...best)
  }catch(e){malos.push(f.name+' ('+(e.message||'no carga')+')')}}
@@ -176,7 +176,7 @@ function reparte(n,k,prev=[],avoid=[]){
  const pos=s=>(vids.slice(0,s.v).reduce((t,v)=>t+(v.duration||0),0)+s.t)/Math.max(1,vids.reduce((t,v)=>t+(v.duration||0),0));
  const strength=Math.max(1,...A.map(s=>s.s||0)),targets=[.07,.83,.38,.96,.22,.65,.48,.12],count=Math.min(k,A.length),delta=(a,b)=>a.v===b.v?Math.abs(a.t-b.t):Infinity;
  for(let j=0;j<count;j++){for(let i=0;i<n;i++){const p=P[i],available=A.filter(s=>!p.includes(s));if(!available.length)continue;
- const distant=available.filter(s=>p.every(x=>delta(s,x)>=LEN*2)),pool=distant.length?distant:available,target=targets[(j+i*3)%targets.length];
+ const distant=available.filter(s=>p.every(x=>delta(s,x)>=LEN*2)),wide=distant.filter(s=>p.every(x=>Math.abs(pos(s)-pos(x))>=.10)),pool=wide.length?wide:distant.length?distant:available,target=targets[(j+i*3)%targets.length];
  const score=s=>{const gap=p.length?Math.min(...p.map(x=>delta(s,x))):Infinity;return -uso.get(s)*12-(avoid.includes(s)?3:0)+(s.s||0)/strength*(j===0?5:2.2)-Math.abs(pos(s)-target)*(j===0?1:4)+(gap>=LEN*3?2:0)};
  const winner=pool.reduce((best,s)=>score(s)>score(best)?s:best);p.push(winner);uso.set(winner,uso.get(winner)+1);
  }}return P;
