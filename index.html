@@ -45,6 +45,7 @@ canvas#c{width:100%;aspect-ratio:9/16;border-radius:18px;background:#000;display
 <div class="sky" id="sky" aria-hidden="true"></div>
 <header><p style="margin:0 0 12px;font:800 22px Sora,sans-serif;color:var(--gold)">Red Clips</p><h1>Tus videos del día, de una sola vez</h1><p>Sube los trailers de Stranger Than Heaven y salen tus clips, o sube el papel de un cliente y salen varias versiones de su reel.</p></header>
 <main>
+<section class="p" style="grid-column:1/-1" id="publicMetrics"><h2>Estadísticas de Red Clips</h2><div style="display:flex;gap:24px;flex-wrap:wrap"><span>Visitas hoy: <strong id="metricToday">—</strong></span><span>Visitas totales: <strong id="metricTotal">—</strong></span><span>Usuarios activos: <strong id="metricActive">—</strong></span></div><div id="metricWeek" aria-label="Visitas de los últimos siete días"></div><p id="metricStatus" role="status">Estadísticas pendientes de conexión al servicio de visitas.</p></section>
 <section class="p" style="grid-column:1/-1"><a class="big" href="editor.html" style="text-decoration:none;text-align:center">Abrir RedClips Studio · editor de video</a></section>
 <div class="col">
 <div class="mit"><button id="m1" aria-pressed="true"><b>Clips de trailers</b><small>Subes videos y salen hasta 7 clips</small></button><button id="m2" aria-pressed="false"><b>Reel del brief</b><small>Subes el papel del cliente y salen hasta 5 versiones</small></button></div>
