@@ -18,6 +18,27 @@ button.primary:hover{background:#d9002b;color:#fff}
 label.upload{border-color:#a62940;color:#fff;background:#231017}
 .clip{border-color:#8a263a;background:linear-gradient(135deg,#43121e,#251018)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #ff0033;outline-offset:2px}
+
+/* Visible red-neon Studio theme — appearance only */
+:root{--bg:#100a0e;--panel:#1b1016;--edge:#a32940;--accent:#ff1744;--purple:#ff4965;--muted:#c0adb5}
+header{background:linear-gradient(100deg,#3c0715,#1c0c14 45%,#230b14);border-bottom:2px solid #ff1744;box-shadow:0 0 20px #ff174444}
+.brand{color:#fff}.brand b{color:#ff1744;text-shadow:0 0 8px #ff1744,0 0 20px #ff174499}
+.panel{background:linear-gradient(160deg,#241219,#170e14);border-color:#c62c49}
+.left,.right{box-shadow:inset 0 0 18px #ff17440c}
+.panel h2,.timeline h2{color:#ff5674}
+.stage{background:radial-gradient(ellipse at 50% 40%,#32121f 0,#130c12 77%)}
+button,input,select,textarea{background:#28151e;border-color:#a6374b}
+button:hover:not(:disabled),label.upload:hover{background:#481426;border-color:#ff3156}
+button.primary{background:#ff1744;box-shadow:0 0 14px #ff174477}
+button.primary:disabled{background:#921d37;color:#ffdbe2;opacity:.85;box-shadow:none}
+label.upload{border:1px solid #ff3156;background:#37101d;box-shadow:0 0 12px #ff174433}
+.tabs button.on{background:#67142b;border:1px solid #ff3156;box-shadow:0 0 10px #ff174466}
+.timeline{background:#211019;border-top:2px solid #ff1744;box-shadow:0 -3px 16px #ff174433}
+.clip-track{border-color:#e14360;background:#170b13}
+.clip.current{border-color:#ff3156;box-shadow:0 0 10px #ff174488}
+.audio-track{border-color:#a32940}
+.screen canvas{box-shadow:0 0 28px #ff17442b,0 10px 50px #0009}
+a{color:#ff5674}
 </style></head>
 <body>
 <header><div class="row"><a href="index.html" aria-label="Volver a Red Clips">←</a><div class="brand">RED<b>CLIPS</b> <span class="muted">STUDIO</span></div></div><div class="head-actions"><span class="muted">Editor de video · Local</span><button id="export" class="primary">Exportar video</button></div></header>
