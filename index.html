@@ -264,8 +264,8 @@ async function graba(plan,frase,av){
  const len=sceneLength();FR=frase;DUR=plan.length*len+FIN;
  const music=conAudio&&window.hazMusica?await window.hazMusica({dur:DUR,cortes:plan.slice(1).map((_,i)=>(i+1)*len),fin:DUR-FIN,modo:'animada'}):null;
  const target=new Mp4Muxer.ArrayBufferTarget(),muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},...(conAudio?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
- let fallo=null,n=0,ae=null;
- const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>fallo=e});
+ let fallo=null,n=0,ae=null;const recibidos=new Set();
+ const ve=new VideoEncoder({output:(c,m)=>{try{if(recibidos.has(c.timestamp))throw Error('Fotograma duplicado en codificador');recibidos.add(c.timestamp);muxer.addVideoChunk(c,m)}catch(e){fallo=e}},error:e=>fallo=e});
  try{
  ve.configure(config);
  const mete=async()=>{if(fallo)throw fallo;const f=new VideoFrame($('c'),{timestamp:Math.round(n*1e6/fps),duration:Math.round((n+1)*1e6/fps)-Math.round(n*1e6/fps)});try{ve.encode(f,{keyFrame:n%fps===0})}finally{f.close()}n++;if(ve.encodeQueueSize>6)await cada(()=>ve.encodeQueueSize<=3||!!fallo||parar)};
@@ -274,7 +274,7 @@ async function graba(plan,frase,av){
  for(let k=0;k<Math.round(FIN*fps);k++){if(parar)return null;T=base+k/fps;cierre(k/fps);await mete();av(T/DUR)}
  await ve.flush();if(fallo)throw fallo;
  if(conAudio){const buf=await hqMezcla(plan,len,DUR,music);ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>fallo=e});ae.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});const c0=buf.getChannelData(0),c1=buf.getChannelData(1);for(let i=0;i<buf.length;i+=4800){if(parar)return null;if(fallo)throw fallo;const count=Math.min(4800,buf.length-i),d=new Float32Array(count*2);d.set(c0.subarray(i,i+count));d.set(c1.subarray(i,i+count),count);const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:count,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});try{ae.encode(ad)}finally{ad.close()}if(ae.encodeQueueSize>16)await cada(()=>ae.encodeQueueSize<=4||!!fallo||parar)}await ae.flush();if(fallo)throw fallo}
- if(n!==plan.length*Math.round(len*fps)+Math.round(FIN*fps))throw Error('Exportación incompleta: faltan fotogramas.'); muxer.finalize();return {blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
+ if(n!==plan.length*Math.round(len*fps)+Math.round(FIN*fps))throw Error('Exportación incompleta: faltan fotogramas.'); if(recibidos.size!==n)throw Error(`Exportación HQ incompleta: ${recibidos.size} de ${n} fotogramas codificados.`);for(let j=0;j<n;j++)if(!recibidos.has(Math.round(j*1e6/fps)))throw Error('Exportación HQ: falta una marca temporal de video.');muxer.finalize();console.info(`HQ verificado: ${n} fotogramas a ${fps} FPS`);return {blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
  }finally{if(ve.state!=='closed')ve.close();if(ae&&ae.state!=='closed')ae.close();HQ.audio.clear()}
 }
 async function grabaMR(plan,frase,av){
