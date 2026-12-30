@@ -232,12 +232,21 @@ const sceneCount=()=>['15s','17s'].includes($('dur').value)?5:Number($('dur').va
 const sceneLength=()=>Math.min(3,({ '15s':2.6, '17s':3 }[$('dur').value]||LEN));
 const HQ={fps:30,vbr:()=>S>1?24e6:12e6,audio:new Map()};
 async function hqSoporta(W,H,conAudio){
- try{
- if(!window.VideoEncoder||!window.Mp4Muxer||(conAudio&&!window.AudioEncoder))return false;
- const v=await VideoEncoder.isConfigSupported({codec:'avc1.64002a',width:W,height:H,bitrate:HQ.vbr(),framerate:30,latencyMode:'quality',avc:{format:'avc'}});
- if(!v.supported)return false;
- if(conAudio){const a=await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});if(!a.supported)return false}return true;
- }catch(e){return false}
+ if(!window.VideoEncoder||!window.VideoFrame)throw Error('WebCodecs no disponible: abre la página en Chrome actualizado mediante HTTPS.');
+ if(!window.Mp4Muxer)throw Error('No cargó el empaquetador MP4. Recarga la página y comprueba la conexión.');
+ for(const codec of ['avc1.64002a','avc1.4d002a','avc1.42002a']){
+  for(const hardwareAcceleration of ['no-preference','prefer-software']){
+   const config={codec,width:W,height:H,bitrate:HQ.vbr(),framerate:HQ.fps,bitrateMode:'variable',latencyMode:'quality',hardwareAcceleration,avc:{format:'avc'}};
+   try{if(!(await VideoEncoder.isConfigSupported(config)).supported)continue;}catch(e){continue}
+   if(conAudio){
+    if(!window.AudioEncoder||!window.AudioData)throw Error('AAC no disponible en este navegador. No se exportará un clip de calidad reducida.');
+    const audio=await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});
+    if(!audio.supported)throw Error('El navegador no admite AAC mediante WebCodecs. No se utilizará el exportador antiguo.');
+   }
+   return config;
+  }
+ }
+ throw Error('No hay codificador H.264 compatible con esta resolución y 30 FPS.');
 }
 async function hqAudio(v){
  if(HQ.audio.has(v.src))return HQ.audio.get(v.src);
@@ -251,21 +260,21 @@ async function hqMezcla(plan,len,total,music){
 }
 async function graba(plan,frase,av){
  const W=$('c').width,H=$('c').height,fps=30,conAudio=!$('mute').checked;
- if(!await hqSoporta(W,H,conAudio)){console.warn('Sin WebCodecs/AAC: uso MediaRecorder');return grabaMR(plan,frase,av)}
+ const config=await hqSoporta(W,H,conAudio); console.info('Exportación HQ WebCodecs',config);
  const len=sceneLength();FR=frase;DUR=plan.length*len+FIN;
  const music=conAudio&&window.hazMusica?await window.hazMusica({dur:DUR,cortes:plan.slice(1).map((_,i)=>(i+1)*len),fin:DUR-FIN,modo:'animada'}):null;
  const target=new Mp4Muxer.ArrayBufferTarget(),muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},...(conAudio?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
  let fallo=null,n=0,ae=null;
  const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>fallo=e});
  try{
- ve.configure({codec:'avc1.64002a',width:W,height:H,bitrate:HQ.vbr(),framerate:fps,bitrateMode:'variable',latencyMode:'quality',avc:{format:'avc'}});
+ ve.configure(config);
  const mete=async()=>{if(fallo)throw fallo;const f=new VideoFrame($('c'),{timestamp:Math.round(n*1e6/fps),duration:Math.round((n+1)*1e6/fps)-Math.round(n*1e6/fps)});try{ve.encode(f,{keyFrame:n%fps===0})}finally{f.close()}n++;if(ve.encodeQueueSize>6)await cada(()=>ve.encodeQueueSize<=3||!!fallo||parar)};
  let base=0;
  for(const s of plan){const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-len-.2));v.pause();for(let k=0;k<Math.round(len*fps);k++){if(parar)return null;if(fallo)throw fallo;const u=k/fps;if(!await seek(v,a0+u,15000))throw Error('No se pudo leer el fotograma');T=base+u;pinta(v,u);await mete();av(T/DUR)}base+=len}
  for(let k=0;k<Math.round(FIN*fps);k++){if(parar)return null;T=base+k/fps;cierre(k/fps);await mete();av(T/DUR)}
  await ve.flush();if(fallo)throw fallo;
  if(conAudio){const buf=await hqMezcla(plan,len,DUR,music);ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>fallo=e});ae.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});const c0=buf.getChannelData(0),c1=buf.getChannelData(1);for(let i=0;i<buf.length;i+=4800){if(parar)return null;if(fallo)throw fallo;const count=Math.min(4800,buf.length-i),d=new Float32Array(count*2);d.set(c0.subarray(i,i+count));d.set(c1.subarray(i,i+count),count);const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:count,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});try{ae.encode(ad)}finally{ad.close()}if(ae.encodeQueueSize>16)await cada(()=>ae.encodeQueueSize<=4||!!fallo||parar)}await ae.flush();if(fallo)throw fallo}
- muxer.finalize();return {blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
+ if(n!==plan.length*Math.round(len*fps)+Math.round(FIN*fps))throw Error('Exportación incompleta: faltan fotogramas.'); muxer.finalize();return {blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
  }finally{if(ve.state!=='closed')ve.close();if(ae&&ae.state!=='closed')ae.close();HQ.audio.clear()}
 }
 async function grabaMR(plan,frase,av){
