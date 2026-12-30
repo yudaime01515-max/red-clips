@@ -208,7 +208,7 @@ function reparte(n,k,prev=[],avoid=[]){
  const strength=Math.max(1,...A.map(s=>s.s||0)),hookStrength=Math.max(1,...A.map(s=>s.hook||s.s||0)),targets=[.07,.83,.38,.96,.22,.65,.48,.12],count=Math.min(k,A.length),delta=(a,b)=>a.v===b.v?Math.abs(a.t-b.t):Infinity;
  for(let j=0;j<count;j++){for(let i=0;i<n;i++){const p=P[i],available=A.filter(s=>!p.includes(s));if(!available.length)continue;
  const distant=available.filter(s=>p.every(x=>delta(s,x)>=Math.max(LEN*2,Math.min(30,(vids[s.v]?.duration||0)*.06)))),wide=distant.filter(s=>p.every(x=>Math.abs(pos(s)-pos(x))>=.10)),pool=wide.length?wide:distant,target=targets[(j+i*3)%targets.length];if(!pool.length)continue;
- const score=s=>{const gap=p.length?Math.min(...p.map(x=>delta(s,x))):Infinity;return -uso.get(s)*18-(avoid.includes(s)?3:0)+(s.s||0)/strength*(j===0?6:8)+(j===0?5*(s.hook||s.s||0)/hookStrength:0)-Math.abs(pos(s)-target)*(j===0?.35:2)+(gap>=LEN*3?1:0)};
+ const score=s=>{const diversity=p.length&&!p.some(x=>x.v===s.v)?10:0;const gap=p.length?Math.min(...p.map(x=>delta(s,x))):Infinity;return diversity-uso.get(s)*18-(avoid.includes(s)?3:0)+(s.s||0)/strength*(j===0?6:8)+(j===0?5*(s.hook||s.s||0)/hookStrength:0)-Math.abs(pos(s)-target)*(j===0?.35:2)+(gap>=LEN*3?1:0)};
  const winner=pool.reduce((best,s)=>score(s)>score(best)?s:best);p.push(winner);uso.set(winner,uso.get(winner)+1);
  }}return P.filter(p=>p.length===count&&p.length>=2);
 }
@@ -221,15 +221,15 @@ function texto(t,y,z,max){g.font=`800 ${z}px Sora,system-ui,sans-serif`;const L=
 function bola(){const i=(propio||LG).v,d=720*(Number($('logoScale').value)||32)/100,x=28+d/2,y=54+d/2,q=d/2;if(!i.width)return;const e=(d-26)/Math.hypot(i.width,i.height);g.save();g.shadowColor='#000';g.shadowBlur=18*S;g.beginPath();g.arc(x,y,q,0,Math.PI*2);g.fillStyle='#08060f';g.fill();g.shadowBlur=0;g.lineWidth=4;g.strokeStyle='#f5d38a';g.stroke();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(i,x-i.width*e/2,y-i.height*e/2,i.width*e,i.height*e);g.restore()}
 function encima(){bola();const fin=DUR-FIN;if(FR&&T<5.1){g.globalAlpha=Math.max(0,Math.min(1,(5.1-T)/.2));texto(FR,380,50,620);g.globalAlpha=1}
  for(const l of $('sub').value.split('\n')){const r=l.match(/^\s*([\d.]+)\s*-\s*([\d.]+)\s+(.+)/);if(r&&T>=+r[1]&&T<+r[2]&&T<fin)texto(r[3],800,40,620)}}
-function pinta(v,u){g.setTransform(S,0,0,S,0,0);const w=v.videoWidth,h=v.videoHeight,fx=$('fx').checked,p=(z,c)=>c.drawImage(v,360-w*z/2,640-h*z/2,w*z,h*z),z2=fx?1+.05*u/LEN:1;
+function pinta(v,u){g.setTransform(S,0,0,S,0,0);const w=v.videoWidth,h=v.videoHeight,fx=$('fx').checked,p=(z,c)=>c.drawImage(v,360-w*z/2,640-h*z/2,w*z,h*z),z2=1+.045*(1-Math.cos(Math.PI*Math.min(1,Math.max(0,u/sceneLength()))))/2;
  g.fillStyle='#000';g.fillRect(0,0,720,1280);
- if($('fit').value==='1'){/* fondo borroso en chico: liviano para la compu */const a=Math.max(72/w,128/h);bx.filter='blur(3px) brightness(.5)';bx.drawImage(v,36-w*a/2,64-h*a/2,w*a,h*a);g.imageSmoothingQuality='high';g.drawImage(bk,0,0,720,1280);p(Math.min(720/w,1280/h)*z2,g)}else p(Math.max(720/w,1280/h)*z2,g);
- if(fx&&u<.12&&T>.2){g.fillStyle=`rgba(255,255,255,${.4*(1-u/.12)})`;g.fillRect(0,0,720,1280)}encima()}
+ g.save();g.filter='contrast(1.06) saturate(.88) brightness(1.03)';if($('fit').value==='1'){/* fondo borroso en chico: liviano para la compu */const a=Math.max(72/w,128/h);bx.filter='blur(3px) brightness(.5)';bx.drawImage(v,36-w*a/2,64-h*a/2,w*a,h*a);g.imageSmoothingQuality='high';g.drawImage(bk,0,0,720,1280);p(Math.min(720/w,1280/h)*z2,g)}else p(Math.max(720/w,1280/h)*z2,g);
+ g.restore();encima()}
 const bk=document.createElement('canvas');bk.width=72;bk.height=128;const bx=bk.getContext('2d');
 function cierre(u){g.setTransform(S,0,0,S,0,0);g.fillStyle='#000';g.fillRect(0,0,720,1280);const i=(propio||LG).f;if(!i.width||!i.height)return;const w=Math.min(690,1200*i.width/i.height),h=w*i.height/i.width;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(i,(720-w)/2,(1280-h)/2,w,h)}
 /* grabar un clip */
-const sceneCount=()=>['15s','17s'].includes($('dur').value)?4:Number($('dur').value);
-const sceneLength=()=>({ '15s':3.25, '17s':3.75 }[$('dur').value]||LEN);
+const sceneCount=()=>['15s','17s'].includes($('dur').value)?5:Number($('dur').value);
+const sceneLength=()=>Math.min(3,({ '15s':2.6, '17s':3 }[$('dur').value]||LEN));
 async function graba(plan,frase,av){
  const sceneLen=sceneLength(); FR=frase;DUR=plan.length*sceneLen+FIN;const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  const st=$('c').captureStream(30);if(!$('mute').checked)dest.stream.getAudioTracks().forEach(t=>st.addTrack(t.clone()));
