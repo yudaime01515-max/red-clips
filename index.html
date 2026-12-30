@@ -231,15 +231,15 @@ function cierre(u){g.setTransform(S,0,0,S,0,0);g.fillStyle='#000';g.fillRect(0,0
 const sceneCount=()=>['15s','17s'].includes($('dur').value)?5:Number($('dur').value);
 const sceneLength=()=>Math.min(3,({ '15s':2.6, '17s':3 }[$('dur').value]||LEN));
 async function graba(plan,frase,av){
- const sceneLen=sceneLength(); FR=frase;DUR=plan.length*sceneLen+FIN;const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const sceneLen=sceneLength(); FR=frase;DUR=plan.length*sceneLen+FIN;const cuts=plan.slice(1).map((_,i)=>(i+1)*sceneLen);const music=!$('mute').checked&&window.hazMusica?await window.hazMusica({dur:DUR,cortes:cuts,fin:DUR-FIN,modo:'animada'}):null;let musicSource=null;const musicGain=ac.createGain();musicGain.gain.value=.16;musicGain.connect(dest);const musicStop=()=>{if(musicSource){try{musicSource.stop()}catch(e){}musicSource.disconnect();musicSource=null}};const musicStart=offset=>{musicStop();if(music&&offset<music.duration){musicSource=ac.createBufferSource();musicSource.buffer=music;musicSource.connect(musicGain);musicSource.start(0,offset)}};const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  const st=$('c').captureStream(30);if(!$('mute').checked)dest.stream.getAudioTracks().forEach(t=>st.addTrack(t.clone()));
- const r=new MediaRecorder(st,{...(type?{mimeType:type}:{}),videoBitsPerSecond:S>1?12e6:8e6}),data=[];r.ondataavailable=e=>e.data.size&&data.push(e.data);const fin=new Promise(ok=>r.onstop=ok);let base=0,on=false;
- const sigue=()=>{if(on)r.resume();else{r.start();on=true}};
+ const r=new MediaRecorder(st,{...(type?{mimeType:type}:{}),videoBitsPerSecond:S>1?16e6:8e6,audioBitsPerSecond:192000}),data=[];r.ondataavailable=e=>e.data.size&&data.push(e.data);const fin=new Promise(ok=>r.onstop=ok);let base=0,on=false;
+ const sigue=()=>{if(on)r.resume();else{r.start();on=true}musicStart(base)};
  for(const s of plan){if(parar)break;const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-sceneLen-.2));if(!await seek(v,a0,15000))throw Error('No se pudo saltar al momento elegido. Revisa el formato del video.');T=base;pinta(v,0);await v.play();sigue();let ult=-1,quieto=performance.now();
   await cada(()=>{const u=v.currentTime-a0;if(u!==ult){ult=u;quieto=performance.now()}T=base+Math.min(u,sceneLen);pinta(v,u);av(T/DUR);return parar||u>=sceneLen||v.ended||performance.now()-quieto>6000});
-  v.pause();r.pause();base+=sceneLen}
+  v.pause();r.pause();musicStop();base+=sceneLen}
  if(!parar){const t0=performance.now();cierre(0);sigue();await cada(()=>{const u=(performance.now()-t0)/1000;T=base+u;cierre(u);av(T/DUR);return parar||u>=FIN})}
- if(on)r.stop();else return null;await fin;st.getTracks().forEach(t=>t.stop());return parar?null:{blob:new Blob(data,{type:(r.mimeType||type||'video/webm').split(';')[0]}),ext:(r.mimeType||type||'video/webm').includes('mp4')?'mp4':'webm'}}
+ musicStop();musicGain.disconnect();if(on)r.stop();else return null;await fin;st.getTracks().forEach(t=>t.stop());return parar?null:{blob:new Blob(data,{type:(r.mimeType||type||'video/webm').split(';')[0]}),ext:(r.mimeType||type||'video/webm').includes('mp4')?'mp4':'webm'}}
 function editarEnStudio(c,i){
  const token=crypto.randomUUID(),url=new URL('editor.html',location.href);url.searchParams.set('clip',token);
  const popup=window.open(url.href,'_blank');if(!popup){$('msg').textContent='Permite abrir la pestaña de Studio o descarga el clip e impórtalo allí.';return}
