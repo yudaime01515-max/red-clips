@@ -230,14 +230,16 @@ function cierre(u){g.setTransform(S,0,0,S,0,0);g.fillStyle='#000';g.fillRect(0,0
 /* grabar un clip */
 const sceneCount=()=>['15s','17s'].includes($('dur').value)?5:Number($('dur').value);
 const sceneLength=()=>Math.min(3,({ '15s':2.6, '17s':3 }[$('dur').value]||LEN));
-const HQ={fps:30,vbr:()=>S>1?24e6:12e6,audio:new Map()};
+const HQ={fps:30,vbr:()=>S>1?32e6:16e6,qp:()=>S>1?20:19,audio:new Map()};
 async function hqSoporta(W,H,conAudio){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('WebCodecs no disponible: abre la página en Chrome actualizado mediante HTTPS.');
  if(!window.Mp4Muxer)throw Error('No cargó el empaquetador MP4. Recarga la página y comprueba la conexión.');
+ /* Calidad fija por cuadro (quantizer): las peleas rápidas no se pixelean porque el encoder no recorta bits cuando hay mucho movimiento. Si el navegador no lo tiene, bitrate constante alto. */
+ for(const bitrateMode of ['quantizer','constant','variable'])
  for(const codec of ['avc1.64002a','avc1.4d002a','avc1.42002a']){
-  for(const hardwareAcceleration of ['no-preference','prefer-software']){
-   const config={codec,width:W,height:H,bitrate:HQ.vbr(),framerate:HQ.fps,bitrateMode:'variable',latencyMode:'quality',hardwareAcceleration,avc:{format:'avc'}};
-   try{if(!(await VideoEncoder.isConfigSupported(config)).supported)continue;}catch(e){continue}
+  for(const hardwareAcceleration of ['prefer-software','no-preference']){/* primero el codificador de Chrome por software: respeta la calidad pedida; el de Windows sin tarjeta con codificador la baja y pixelea */
+   const config={codec,width:W,height:H,framerate:HQ.fps,bitrateMode,latencyMode:'quality',hardwareAcceleration,avc:{format:'avc'}};if(bitrateMode!=='quantizer')config.bitrate=HQ.vbr();
+   try{const r=await VideoEncoder.isConfigSupported(config);if(!r.supported||(r.config&&r.config.bitrateMode&&r.config.bitrateMode!==bitrateMode))continue;}catch(e){continue}
    if(conAudio){
     if(!window.AudioEncoder||!window.AudioData)throw Error('AAC no disponible en este navegador. No se exportará un clip de calidad reducida.');
     const audio=await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});
@@ -260,7 +262,7 @@ async function hqMezcla(plan,len,total,music){
 }
 async function graba(plan,frase,av){
  const W=$('c').width,H=$('c').height,fps=30,conAudio=!$('mute').checked;
- const config=await hqSoporta(W,H,conAudio); console.info('Exportación HQ WebCodecs',config);
+ const config=await hqSoporta(W,H,conAudio); console.info('Exportación HQ WebCodecs',JSON.stringify(config));
  const len=sceneLength();FR=frase;DUR=plan.length*len+FIN;
  const music=conAudio&&window.hazMusica?await window.hazMusica({dur:DUR,cortes:plan.slice(1).map((_,i)=>(i+1)*len),fin:DUR-FIN,modo:'animada'}):null;
  const target=new Mp4Muxer.ArrayBufferTarget(),muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},...(conAudio?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
@@ -268,9 +270,9 @@ async function graba(plan,frase,av){
  const ve=new VideoEncoder({output:(c,m)=>{try{if(recibidos.has(c.timestamp))throw Error('Fotograma duplicado en codificador');recibidos.add(c.timestamp);muxer.addVideoChunk(c,m)}catch(e){fallo=e}},error:e=>fallo=e});
  try{
  ve.configure(config);
- const mete=async()=>{if(fallo)throw fallo;const f=new VideoFrame($('c'),{timestamp:Math.round(n*1e6/fps),duration:Math.round((n+1)*1e6/fps)-Math.round(n*1e6/fps)});try{ve.encode(f,{keyFrame:n%fps===0})}finally{f.close()}n++;if(ve.encodeQueueSize>6)await cada(()=>ve.encodeQueueSize<=3||!!fallo||parar)};
+ const mete=async()=>{if(fallo)throw fallo;const f=new VideoFrame($('c'),{timestamp:Math.round(n*1e6/fps),duration:Math.round((n+1)*1e6/fps)-Math.round(n*1e6/fps)});try{ve.encode(f,config.bitrateMode==='quantizer'?{keyFrame:n%fps===0,avc:{quantizer:HQ.qp()}}:{keyFrame:n%fps===0})}finally{f.close()}n++;if(ve.encodeQueueSize>6)await cada(()=>ve.encodeQueueSize<=3||!!fallo||parar)};
  let base=0;
- for(const s of plan){const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-len-.2));v.pause();for(let k=0;k<Math.round(len*fps);k++){if(parar)return null;if(fallo)throw fallo;const u=k/fps;if(!await seek(v,a0+u,15000))throw Error('No se pudo leer el fotograma');T=base+u;pinta(v,u);await mete();av(T/DUR)}base+=len}
+ for(const s of plan){const v=vids[s.v],a0=Math.max(0,Math.min(s.t,v.duration-len-.2));v.pause();for(let k=0;k<Math.round(len*fps);k++){if(parar)return null;if(fallo)throw fallo;const u=k/fps;if(!await seek(v,a0+(k+.5)/fps,15000))throw Error('No se pudo leer el fotograma');T=base+u;pinta(v,u);await mete();av(T/DUR)}base+=len}
  for(let k=0;k<Math.round(FIN*fps);k++){if(parar)return null;T=base+k/fps;cierre(k/fps);await mete();av(T/DUR)}
  await ve.flush();if(fallo)throw fallo;
  if(conAudio){const buf=await hqMezcla(plan,len,DUR,music);ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>fallo=e});ae.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});const c0=buf.getChannelData(0),c1=buf.getChannelData(1);for(let i=0;i<buf.length;i+=4800){if(parar)return null;if(fallo)throw fallo;const count=Math.min(4800,buf.length-i),d=new Float32Array(count*2);d.set(c0.subarray(i,i+count));d.set(c1.subarray(i,i+count),count);const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:count,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});try{ae.encode(ad)}finally{ad.close()}if(ae.encodeQueueSize>16)await cada(()=>ae.encodeQueueSize<=4||!!fallo||parar)}await ae.flush();if(fallo)throw fallo}
