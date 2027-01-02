@@ -4145,11 +4145,19 @@ globalThis.RedPro = (() => {
 let asr;
 self.onmessage=async({data:m})=>{
   try{
-    if(!asr){const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
+    if(!asr){
+      const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
       env.allowLocalModels=false;env.useBrowserCache=true;
-      asr=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{device:'wasm',dtype:'q8',progress_callback:p=>{if(p.status==='progress')self.postMessage({kind:'progress',file:p.file,progress:p.progress});}});
+      const progress_callback=p=>{if(p.status==='progress')self.postMessage({kind:'progress',file:p.file,progress:p.progress});};
+      const id='onnx-community/whisper-base';
+      const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
+      if(gpu)try{
+        asr=await pipeline('automatic-speech-recognition',id,{device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},progress_callback});
+        await asr(new Float32Array(16000),{language:m.language,task:'transcribe'});
+      }catch(e){asr=null;}
+      if(!asr)asr=await pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:'q8',progress_callback});
     }
-    const out=await asr(m.audio,{language:m.language,task:'transcribe',return_timestamps:true,chunk_length_s:25,stride_length_s:3});
+    const out=await asr(m.audio,{language:m.language,task:'transcribe',return_timestamps:true});
     self.postMessage({kind:'result',id:m.id,result:out});
   }catch(e){self.postMessage({kind:'error',message:String(e?.message||e)});}
 };
@@ -5958,6 +5966,7 @@ self.onmessage=async({data:m})=>{
           start: s.c.start,
           end: s.c.end,
           at: s.start,
+          rate: sp(s.c),
           volume: s.c.volume,
         })),
       ...voices.map((a) => ({
@@ -6033,10 +6042,9 @@ self.onmessage=async({data:m})=>{
       worker.onmessage = ({ data: m }) => {
         if (m.kind === "progress") {
           result.textContent =
-            "Descargando modelo local… " +
+            "Descargando el modelo de voz (solo la primera vez)… " +
             Math.round(m.progress || 0) +
-            "% · " +
-            (m.file || "");
+            "%";
         } else if (m.kind === "error") {
           waiter?.reject(Error(m.message));
         } else if (m.kind === "result") {
@@ -6053,28 +6061,45 @@ self.onmessage=async({data:m})=>{
           "pt-BR": "portuguese",
           "fr-FR": "french",
         }[lang] || "spanish";
-      for (let offset = 0, id = 0; offset < total; offset += 30, id++) {
+      for (let offset = 0, id = 0, step = 0; offset < total - 0.05; offset += step, id++) {
         if (aborted) throw Error("Cancelado");
-        const length = Math.ceil(Math.min(30, total - offset) * 16000),
-          mix = new Float32Array(length);
+        const length = Math.ceil(Math.min(28, total - offset) * 16000);
+        let mix = new Float32Array(length);
         for (const item of items) {
           const b = decoded.get(item.m.id);
           if (!b) continue;
           const start = Math.max(0, Math.floor((item.at - offset) * 16000)),
             end = Math.min(
               length,
-              Math.ceil((item.at + item.end - item.start - offset) * 16000),
+              Math.ceil((item.at + (item.end - item.start) / (item.rate || 1) - offset) * 16000),
             );
           if (end <= start) continue;
           for (let ch = 0; ch < b.numberOfChannels; ch++) {
             const a = b.getChannelData(ch),
-              base = Math.round((offset - item.at + item.start) * 16000),
+              rate = item.rate || 1,
+              base = ((offset - item.at) * rate + item.start) * 16000,
               gain = item.volume / b.numberOfChannels;
             for (let j = start; j < end; j++) {
-              const src = base + j;
+              const src = Math.round(base + j * rate);
               if (src >= 0 && src < a.length) mix[j] += a[src] * gain;
             }
           }
+        }
+        step = length / 16000;
+        if (offset + step < total - 0.5) {
+          // El trozo termina en el momento más callado, para no partir palabras.
+          let best = length,
+            low = Infinity;
+          for (let j = length - 8 * 16000; j + 4800 < length; j += 800) {
+            let x = 0;
+            for (let k = j; k < j + 4800; k += 4) x += Math.abs(mix[k]);
+            if (x < low) {
+              low = x;
+              best = j + 2400;
+            }
+          }
+          mix = mix.slice(0, best);
+          step = best / 16000;
         }
         let peak = 0;
         for (let j = 0; j < mix.length; j++)
@@ -6082,7 +6107,7 @@ self.onmessage=async({data:m})=>{
         if (peak < 0.002) continue;
         if (peak > 1) for (let j = 0; j < mix.length; j++) mix[j] /= peak;
         result.textContent =
-          "Analizando voz local… " + fmt(offset) + " / " + fmt(total);
+          "Escribiendo los subtítulos… " + fmt(offset) + " / " + fmt(total);
         const out = await new Promise((resolve, reject) => {
           const timeout = setTimeout(
             () => reject(Error("El modelo local no respondió.")),
@@ -6103,12 +6128,26 @@ self.onmessage=async({data:m})=>{
         for (const c of out.chunks || []) {
           const text = c.text?.trim(),
             a = Number(c.timestamp?.[0]),
-            b = Number(c.timestamp?.[1] ?? Math.min(30, total - offset));
+            b = Math.min(step, Number(c.timestamp?.[1] ?? step));
           if (!text || !Number.isFinite(a) || !Number.isFinite(b) || b <= a)
             continue;
           const at = offset + a,
             len = Math.min(total - at, b - a);
-          if (len > 0) captions.push(subtitleAt(at, len, text));
+          if (len <= 0 || /^[\[(♪].*[\])♪]$/.test(text)) continue;
+          // Frases largas: se reparten en líneas cortas, fáciles de leer.
+          const lines = [];
+          for (const w of text.split(/\s+/)) {
+            const last = lines[lines.length - 1];
+            if (last && (last + " " + w).length <= 38 && !/[.!?…]$/.test(last)) lines[lines.length - 1] = last + " " + w;
+            else lines.push(w);
+          }
+          const sum = lines.reduce((n, x) => n + x.length + 2, 0);
+          let pos = at;
+          for (const x of lines) {
+            const d = (len * (x.length + 2)) / sum;
+            captions.push(subtitleAt(pos, d, x));
+            pos += d;
+          }
         }
       }
       if (!aborted) {
@@ -7796,6 +7835,283 @@ self.onmessage=async({data:m})=>{
         ? " (medido en tu equipo)."
         : " (aproximado; depende de tu PC y de los efectos).");
   }
+
+  /* ===== Descarga rápida: lo que no cambió se copia tal cual, sin volver a crear la imagen ===== */
+  const nals = (avcc) => {
+    const v = new Uint8Array(avcc.buffer || avcc, avcc.byteOffset || 0, avcc.byteLength),
+      out = [];
+    let p = 5,
+      n = v[p++] & 31;
+    for (let k = 0; k < 2; k++) {
+      for (let i = 0; i < n; i++) {
+        const l = (v[p] << 8) | v[p + 1];
+        out.push(v.slice(p + 2, p + 2 + l));
+        p += 2 + l;
+      }
+      if (!k) n = v[p++];
+    }
+    const size = out.reduce((s, x) => s + 4 + x.length, 0),
+      head = new Uint8Array(size);
+    let at = 0;
+    for (const x of out) {
+      new DataView(head.buffer).setUint32(at, x.length);
+      head.set(x, at + 4);
+      at += 4 + x.length;
+    }
+    return { head, lengthSize: (v[4] & 3) + 1 };
+  };
+  const withHead = (head, data) => {
+    const r = new Uint8Array(head.length + data.length);
+    r.set(head);
+    r.set(data, head.length);
+    return r;
+  };
+  function plainVisual(f) {
+    for (const [k, v] of Object.entries(f || {})) {
+      if (k === "fit" || !v || v === "none" || (k === "opacity" && v === 100)) continue;
+      if (JSON.stringify(v) === JSON.stringify(defaults[k])) continue;
+      if (Array.isArray(v) && !v.length) continue;
+      return false;
+    }
+    return true;
+  }
+  // Decide qué partes se pueden copiar. Devuelve null si no vale la pena.
+  async function smartPlan(len, res) {
+    if (logo || !video.some((c) => c.m.kind === "video")) return null;
+    const M = await window.RedFastFrames?.load();
+    if (!M) return null;
+    const dirty = [
+      ...titles.map((c) => [c.at, c.at + c.len]),
+      ...subtitles.map((c) => [c.at, c.at + c.len]),
+      ...audio.filter((c) => c.layer).map((c) => [c.at, c.at + c.end - c.start]),
+    ].sort((a, b) => a[0] - b[0]);
+    const files = new Map(),
+      spans = [];
+    let size = null;
+    const fail = () => {
+      for (const x of files.values()) x.input?.dispose?.();
+      return null;
+    };
+    const open = async (file) => {
+      if (files.has(file)) return files.get(file);
+      const x = { ok: false };
+      files.set(file, x);
+      try {
+        x.input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+        x.track = await x.input.getPrimaryVideoTrack();
+        if (!x.track || x.track.codec !== "avc" || x.track.rotation) return x;
+        x.config = await x.track.getDecoderConfig();
+        if (!x.config?.description) return x;
+        const n = nals(x.config.description);
+        if (n.lengthSize !== 4) return x;
+        x.head = n.head;
+        x.sink = new M.EncodedPacketSink(x.track);
+        x.w = x.track.displayWidth;
+        x.h = x.track.displayHeight;
+        x.end = await x.track.computeDuration();
+        x.ok = x.track.codedWidth === x.w || x.w % 2 === 0;
+      } catch (e) {
+        console.warn("Descarga rápida:", e);
+      }
+      return x;
+    };
+    const [fw, fh] = formatSize(res);
+    for (const s of segments()) {
+      const c = s.c;
+      if (c.m.kind !== "video" || sp(c) !== 1 || !plainVisual(c.visual || visual)) continue;
+      const x = await open(c.m.file);
+      if (!x.ok || Math.abs(x.w / x.h - fw / fh) > 0.01 || Math.min(x.w, x.h) > Math.min(fw, fh)) continue;
+      if (!size) size = [x.w, x.h];
+      if (x.w !== size[0] || x.h !== size[1]) continue;
+      // Trozos del tramo sin textos ni capas encima
+      let a = s.start;
+      const free = [];
+      for (const [p, q] of dirty) {
+        if (q <= a) continue;
+        if (p >= s.end) break;
+        if (p > a) free.push([a, p]);
+        a = Math.max(a, q);
+      }
+      if (a < s.end) free.push([a, s.end]);
+      for (const [p, q] of free) {
+        if (q - p < 2.5) continue;
+        const from = c.start + p - s.start,
+          to = c.start + q - s.start;
+        let k = await x.sink.getKeyPacket(from + 0.002, { verifyKeyPackets: true });
+        if (!k) k = await x.sink.getFirstKeyPacket({ verifyKeyPackets: true });
+        else if (k.timestamp < from - 0.004) k = await x.sink.getNextKeyPacket(k, { verifyKeyPackets: true });
+        if (!k || k.timestamp > to - 2) continue;
+        const toEnd = to >= x.end - 0.05,
+          last = toEnd ? null : await x.sink.getKeyPacket(to + 0.002, { verifyKeyPackets: true }),
+          stopAt = toEnd ? Math.min(to, x.end) : last.timestamp;
+        if (stopAt - k.timestamp < 1.5) continue;
+        spans.push({ a: p + k.timestamp - from, b: Math.min(s.end, p + stopAt - from), x, key: k, last, shift: p - from });
+      }
+    }
+    const copied = spans.reduce((n, s) => n + s.b - s.a, 0);
+    if (!size || copied < len * 0.3) return fail();
+    return { M, spans, size, copied, close: fail };
+  }
+  async function smartExport({ plan, len, fps, config, acfg, handle, check, clips, cache, onWritable }) {
+    const { M, spans, size } = plan,
+      [W, H] = size,
+      writable = handle ? await handle.createWritable() : null;
+    onWritable(writable);
+    const target = writable ? new M.StreamTarget(writable, { chunked: true }) : new M.BufferTarget(),
+      output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: writable ? false : "in-memory" }), target }),
+      vs = new M.EncodedVideoPacketSource("avc"),
+      as = acfg ? new M.EncodedAudioPacketSource("aac") : null;
+    output.addVideoTrack(vs, { frameRate: undefined });
+    if (as) output.addAudioTrack(as);
+    await output.start();
+    cv.width = W;
+    cv.height = H;
+    let err = null,
+      meta = null,
+      first = true,
+      audioTo = 0,
+      audioSamples = 0,
+      lastUI = 0,
+      encHead = null;
+    const packs = [],
+      sounds = [],
+      began = performance.now();
+    const ae = acfg
+      ? new AudioEncoder({ output: (c, m) => sounds.push([M.EncodedPacket.fromEncodedChunk(c), m]), error: (e) => (err = e) })
+      : null;
+    ae?.configure(acfg);
+    const ok = () => {
+      check();
+      if (err) throw err;
+    };
+    const flushSounds = async () => {
+      while (sounds.length) await as.add(...sounds.shift());
+    };
+    const sound = async (upTo) => {
+      if (!ae) return;
+      while (audioTo < Math.min(len, upTo) - 1e-9) {
+        ok();
+        const a = audioTo,
+          b = Math.min(len, a + 20),
+          endS = Math.round(b * 48000),
+          n = endS - audioSamples,
+          buf = await renderAudioChunk(a, b, clips, cache),
+          L = buf?.getChannelData(0),
+          R = buf?.getChannelData(1);
+        for (let i = 0; i < n; i += 9600) {
+          const k = Math.min(9600, n - i),
+            data = new Float32Array(k * 2);
+          if (L) {
+            data.set(L.subarray(i, i + k));
+            data.set(R.subarray(i, i + k), k);
+          }
+          const ad = new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(((audioSamples + i) / 48000) * 1e6), data });
+          ae.encode(ad);
+          ad.close();
+        }
+        audioSamples = endS;
+        audioTo = b;
+        while (ae.encodeQueueSize > 60) await drain(ae, 60);
+        await flushSounds();
+      }
+    };
+    const ui = async (x) => {
+      const now = performance.now();
+      if (now - lastUI < 350) return;
+      lastUI = now;
+      const el = (now - began) / 1000,
+        v = x / Math.max(0.1, el);
+      $("Progress").value = x / len;
+      status("Descarga rápida " + Math.floor((x * 100) / len) + "% · ×" + v.toFixed(v < 10 ? 1 : 0) + " más rápido que el video · faltan ~" + fmt((len - x) / Math.max(0.1, v) + 1));
+      await idle();
+    };
+    const send = async (packet, m) => {
+      await vs.add(packet, first ? m : undefined);
+      first = false;
+    };
+    const session = new window.RedFastFrames.Session();
+    // Vuelve a crear solo el pedacito [a, b) que sí cambió.
+    const encodeSpan = async (a, b) => {
+      const count = Math.max(1, Math.round((b - a) * fps));
+      const ve = new VideoEncoder({
+        output: (chunk, m) => {
+          if (m?.decoderConfig?.description) {
+            meta = m;
+            encHead = nals(m.decoderConfig.description).head;
+          }
+          const p = M.EncodedPacket.fromEncodedChunk(chunk);
+          packs.push(chunk.type === "key" ? p.clone({ data: withHead(encHead, p.data) }) : p);
+        },
+        error: (e) => (err = e),
+      });
+      ve.configure({ ...config, width: W, height: H });
+      try {
+        for (let i = 0; i < count; i++) {
+          ok();
+          t = Math.min(a + i / fps, len - 1e-4);
+          await sound(t + 20);
+          const hit = mediaAt(t);
+          if (hit?.c.m.kind === "video") {
+            const src = hit.c.start + (t - hit.start) * sp(hit.c);
+            if (!(await session.frame(hit.c.m.file, src, hit.c.m.el))) await exactSeek(hit.c.m.el, src);
+          }
+          await exportLayers(t, true);
+          paint();
+          const vf = new VideoFrame(cv, { timestamp: Math.round((a + i / fps) * 1e6), duration: Math.round(Math.min(1 / fps, b - a - i / fps) * 1e6) });
+          ve.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+          vf.close();
+          while (ve.encodeQueueSize > 6) await drain(ve, 6);
+          while (packs.length) await send(packs.shift(), meta);
+          await ui(t);
+        }
+        await ve.flush();
+        ok();
+        while (packs.length) await send(packs.shift(), meta);
+      } finally {
+        if (ve.state !== "closed") ve.close();
+      }
+    };
+    const copySpan = async (s) => {
+      const m = { decoderConfig: { ...s.x.config, codedWidth: s.x.config.codedWidth || W, codedHeight: s.x.config.codedHeight || H } };
+      let n = 0;
+      for await (const p of s.x.sink.packets(s.key, s.last || undefined)) {
+        const at = p.timestamp + s.shift;
+        if (at < s.a - 0.0005 || (s.last && at >= s.b - 0.0005) || at >= len) continue;
+        if (n++ % 60 === 0) {
+          ok();
+          await sound(at + 20);
+          await ui(at);
+        }
+        const q = p.clone({ timestamp: Math.max(0, at), ...(p.type === "key" ? { data: withHead(s.x.head, p.data) } : {}) });
+        await send(q, m);
+      }
+    };
+    try {
+      let x = 0;
+      for (const s of spans) {
+        if (s.a - x > 0.5 / fps) await encodeSpan(x, s.a);
+        await copySpan(s);
+        x = s.b;
+      }
+      if (len - x > 0.5 / fps) await encodeSpan(x, len);
+      await sound(len);
+      if (ae) {
+        await ae.flush();
+        await flushSounds();
+      }
+      ok();
+      await output.finalize();
+      return { buffer: writable ? null : target.buffer, secs: (performance.now() - began) / 1000 };
+    } catch (e) {
+      await output.cancel().catch(() => {});
+      throw e;
+    } finally {
+      session.close();
+      closeLayers();
+      if (ae && ae.state !== "closed") ae.close();
+      plan.close();
+    }
+  }
   async function turboExport() {
     if (exporting || transcribing || !video.length) return;
     const len = duration();
@@ -7816,7 +8132,7 @@ self.onmessage=async({data:m})=>{
       return;
     }
     let handle = null;
-    if (len > 900 && typeof window.showSaveFilePicker === "function") {
+    if ((len > 900 || video.some((c) => c.m.file.size > 6e8)) && typeof window.showSaveFilePicker === "function") {
       // Proyectos largos: se guarda directo al disco para no llenar la memoria.
       try {
         handle = await window.showSaveFilePicker({
@@ -7932,6 +8248,35 @@ self.onmessage=async({data:m})=>{
           } catch {}
         }
       const noAudio = clips.length && !acfg;
+      if (muxCodec === "avc" && (!clips.length || amux === "aac")) {
+        status("Revisando qué partes se pueden copiar sin volver a crearlas…");
+        const plan = await smartPlan(len, res).catch((e) => (console.warn("Descarga rápida:", e), null));
+        if (plan)
+          try {
+            const done = await smartExport({ plan, len, fps, config, acfg, handle, check, clips, cache, onWritable: (w) => (writable = w) });
+            writable = null;
+            ok = true;
+            const text = "Listo en " + fmt(Math.max(1, done.secs)) + ": tu video de " + fmt(len) + " salió ×" + (len / Math.max(0.1, done.secs)).toFixed(1) + " más rápido. Copié tal cual el " + Math.round((plan.copied * 100) / len) + "% que no cambiaste.";
+            if (handle) status(text + " Guardado como " + handle.name + ".");
+            else {
+              if (downloadURL) URL.revokeObjectURL(downloadURL);
+              downloadURL = URL.createObjectURL(new Blob([done.buffer], { type: "video/mp4" }));
+              const link = node("a", "Descargar MP4", "button primary");
+              link.href = downloadURL;
+              link.download = name + ".mp4";
+              $("Download").append(link);
+              status(text);
+              if ($("AutoDownload").checked) link.click();
+            }
+            return;
+          } catch (e) {
+            writable = null;
+            if (aborted) throw e;
+            console.warn("Descarga rápida: sigo con el método normal.", e);
+            window.__rapidoError = String(e?.stack || e);
+            sizeCanvas(res);
+          }
+      }
       const MM = window.Mp4Muxer;
       let target;
       if (handle) {
