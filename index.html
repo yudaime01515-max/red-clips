@@ -558,6 +558,7 @@ window.RedFastFrames = (() => {
 /* Frame-by-frame full-resolution MP4 encoder. No real-time recorder fallback. */
 window.RedClipsHQ = (() => {
   const FPS = 30,
+    QP = 20, // menor = más calidad y más peso
     SR = 48000,
     timestamp = (i) => Math.round((i * 1e6) / FPS);
   const delay = () => new Promise((r) => setTimeout(r, 0));
@@ -609,27 +610,34 @@ window.RedClipsHQ = (() => {
       throw Error(
         "Para exportar MP4 HD necesitas Chrome o Edge actualizado y conexión para cargar el empaquetador MP4. No se usará el exportador de baja calidad.",
       );
-    const bitrate = Math.min(width, height) >= 1080 ? 24000000 : 12000000;
-    for (const hardwareAcceleration of [
-      "no-preference",
-      "prefer-software",
-      "prefer-hardware",
-    ])
+    const bitrate = Math.min(width, height) >= 1080 ? 45000000 : 24000000;
+    /* Calidad fija por cuadro (quantizer): en peleas rápidas el codificador no
+       recorta calidad. Primero el de Chrome por software, que respeta lo pedido.
+       Si no existe, bitrate alto como antes. */
+    for (const bitrateMode of ["quantizer", "constant", "variable"])
       for (const codec of ["avc1.64002a", "avc1.4d002a", "avc1.42002a"])
-        for (const bitrateMode of ["constant", "variable"]) {
+        for (const hardwareAcceleration of [
+          "prefer-software",
+          "no-preference",
+          "prefer-hardware",
+        ]) {
           const conf = {
             codec,
             width,
             height,
-            bitrate,
             framerate: FPS,
             bitrateMode,
             latencyMode: "quality",
             hardwareAcceleration,
             avc: { format: "avc" },
           };
+          if (bitrateMode !== "quantizer") conf.bitrate = bitrate;
           try {
-            if ((await VideoEncoder.isConfigSupported(conf)).supported)
+            const q = await VideoEncoder.isConfigSupported(conf);
+            if (
+              q.supported &&
+              (!q.config?.bitrateMode || q.config.bitrateMode === bitrateMode)
+            )
               return conf;
           } catch {}
         }
@@ -775,7 +783,12 @@ window.RedClipsHQ = (() => {
           duration: timestamp(i + 1) - timestamp(i),
         });
         try {
-          ve.encode(f, { keyFrame: i % FPS === 0 });
+          ve.encode(
+            f,
+            config.bitrateMode === "quantizer"
+              ? { keyFrame: i % FPS === 0, avc: { quantizer: QP } }
+              : { keyFrame: i % FPS === 0 },
+          );
         } finally {
           f.close();
         }
@@ -6927,7 +6940,7 @@ self.onmessage=async({data:m})=>{
       const W = cv.width,
         H = cv.height,
         bitrate = Math.round(
-          (res >= 2160 ? 45e6 : res >= 1080 ? (len > 1200 ? 10e6 : 16e6) : 8e6) *
+          (res >= 2160 ? 45e6 : res >= 1080 ? (len > 1200 ? 10e6 : len > 300 ? 20e6 : 40e6) : len > 300 ? 8e6 : 20e6) *
             (quality === "fast" ? 0.75 : 1),
         ),
         accel =
