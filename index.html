@@ -8113,6 +8113,24 @@ self.onmessage=async({data:m})=>{
      Ejemplo:  "cliente@gmail.com": "2027-01-31",  */
   const PRO_USERS = {
   };
+  /* ===== Cuentas del dueño: nunca se bloquean =====
+     Va la huella SHA-256 del correo en minúsculas, para no publicar el correo. */
+  const OWNER_HASHES = ["ab30aa9f3caf9b3a9175ab782c863054df52cdb9e9f63c7fd36aa4a3ec60e7b3"];
+  let ownerOk = false;
+  async function checkOwner() {
+    const id = user && user.email ? String(user.email).trim().toLowerCase() : "";
+    let ok = false;
+    if (id)
+      try {
+        const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+        ok = OWNER_HASHES.includes(
+          Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join(""));
+      } catch {}
+    if (ok !== ownerOk) {
+      ownerOk = ok;
+      update();
+    }
+  }
   const TRIAL_KEY = "rcTrialStart"; // dónde se guarda el inicio de cada cuenta
   const OPEN = ["#privacidad", "#terminos"];
   const gate = document.getElementById("rcGate");
@@ -8206,7 +8224,7 @@ self.onmessage=async({data:m})=>{
   }
   function trialLeft() {
     if (!user) return null;
-    if (isPro(user)) return 1e15;
+    if (ownerOk || isPro(user)) return 1e15;
     return trialStart(user) + TRIAL_DAYS * 864e5 - Date.now();
   }
   function fmtLeft(ms) {
@@ -8223,6 +8241,12 @@ self.onmessage=async({data:m})=>{
     const left = trialLeft();
     if (left === null) return;
     const compact = b.getAttribute("data-compact") === "1";
+    if (left > 1e14) {
+      b.classList.remove("over", "low");
+      b.textContent = ownerOk ? "Dueño · sin límite" : "Plan activo";
+      b.title = ownerOk ? "Esta cuenta nunca se bloquea." : "Tu plan está activo.";
+      return;
+    }
     b.classList.toggle("over", left <= 0);
     b.classList.toggle("low", left > 0 && left < 864e5);
     if (left <= 0) {
@@ -8360,6 +8384,8 @@ self.onmessage=async({data:m})=>{
       try {
         localStorage.setItem(KEY, JSON.stringify(user));
       } catch {}
+      ownerOk = false;
+      checkOwner();
       gate.classList.add("leaving");
       setTimeout(() => {
         gate.classList.remove("leaving");
@@ -8378,6 +8404,7 @@ self.onmessage=async({data:m})=>{
       localStorage.removeItem(KEY);
     } catch {}
     user = null;
+    ownerOk = false;
     try {
       window.google?.accounts?.id?.disableAutoSelect();
     } catch {}
@@ -8453,7 +8480,8 @@ self.onmessage=async({data:m})=>{
     signOut,
   };
   renderChips();
-  update();
+  checkOwner().then(update);
+  if (!user) update();
 })();
 
 </script></body></html>
