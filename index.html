@@ -308,7 +308,7 @@ body.long-mode .rc-legal{display:none}
 </div></div></section>
 <section class="wrap section batch-section" id="lote">
 <div class="section-heading"><div><h2>Un video. Siete posibilidades.</h2><p>Analiza la actividad visual, compara siete montajes de momentos separados, elige tu favorito y descárgalo. Sin enviar tu video a un servidor.</p></div><a class="text-link" href="#generador">Cargar material para los clips</a></div>
-<div class="batch-shell"><div class="batch-toolbar"><div><strong>Generador de 7 clips</strong><p id="batchSource">Demostración · 12 s disponibles</p></div><label class="field batch-length">Duración por clip<select id="batchLength"><option value="10">10 segundos</option><option selected value="15">15 segundos</option><option value="17">17 segundos</option><option value="18">18 segundos</option><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option></select></label><label class="field batch-mode">Selección<select id="batchMode"><option value="activity" selected>Analizar movimiento y escenas</option><option value="uniform">Mezclar momentos por todo el video</option></select></label><label class="check"><input id="batchSound" type="checkbox" checked>Golpes y ambiente de tráiler</label><label class="check"><input id="batchFollow" type="checkbox" checked>Encuadre que sigue la acción</label><label class="check"><input id="batchBars" type="checkbox">Franjas negras de cine</label><button class="button primary" id="generateBatch">Crear 7 propuestas</button></div>
+<div class="batch-shell"><div class="batch-toolbar"><div><strong>Generador de 7 clips</strong><p id="batchSource">Demostración · 12 s disponibles</p></div><label class="field batch-length">Duración por clip (aproximada)<select id="batchLength"><option value="10">10 segundos</option><option value="15">15 segundos</option><option selected value="17">17 segundos</option><option value="18">18 segundos</option><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option></select></label><label class="field batch-mode">Selección<select id="batchMode"><option value="activity" selected>Analizar movimiento y escenas</option><option value="uniform">Mezclar momentos por todo el video</option></select></label><label class="check"><input id="batchSound" type="checkbox" checked>Golpes y ambiente de tráiler</label><label class="check"><input id="batchFollow" type="checkbox" checked>Encuadre que sigue la acción</label><label class="check"><input id="batchBars" type="checkbox">Franjas negras de cine</label><button class="button primary" id="generateBatch">Crear 7 propuestas</button></div>
 <div id="batchStatus" class="batch-status" role="status">Sube un video largo o prueba con la animación de demostración. El análisis local combina fragmentos de distintas partes del video y prioriza movimiento y planos destacados.</div>
 <div class="batch-description"><label class="field">Descripción para publicar (los 7 clips)<textarea id="postDescription" rows="3" spellcheck="false">#publicidad STRANGER THAN HEAVEN #StrangerThanHeaven Pre-order now @sth_game</textarea></label><div class="batch-description-actions"><button type="button" id="copyPostDescription" class="button secondary">Copiar descripción</button><span id="postDescriptionStatus" class="muted" role="status">Texto editable, separado del MP4.</span></div></div>
 <div id="batchGrid" class="batch-grid" aria-live="polite"><div class="batch-empty"><span class="batch-empty-icon">▤</span><strong>Prepara tus primeros siete clips</strong><p>Las miniaturas aparecerán aquí con su duración, vista previa y opciones de descarga.</p></div></div>
@@ -671,8 +671,8 @@ window.RedTrailer = (() => {
     soft.frequency.setValueAtTime(110, 0);
     soft.frequency.linearRampToValueAtTime(260, end * 0.85);
     pad.gain.setValueAtTime(0.0001, 0);
-    pad.gain.linearRampToValueAtTime(0.1, Math.min(1.5, end * 0.2));
-    pad.gain.linearRampToValueAtTime(0.19, end * 0.82);
+    pad.gain.linearRampToValueAtTime(0.07, Math.min(1.5, end * 0.2));
+    pad.gain.linearRampToValueAtTime(0.12, end * 0.82);
     pad.gain.linearRampToValueAtTime(0.0001, end);
     soft.connect(pad);
     pad.connect(dry);
@@ -684,22 +684,14 @@ window.RedTrailer = (() => {
       o.start(0);
       o.stop(end + 0.05);
     }
-    let at = 0,
-      burst = 0,
-      riseFrom = null;
-    const bursts = q.parts.filter((x) => x.kind === "rafaga").length;
+    let at = 0;
     for (const x of q.parts) {
       if (x.kind === "gancho") tap(at, 0.5);
-      if (x.kind === "calma") boom(at, 0.75);
-      if (x.kind === "ritmo") {
-        tap(at, 0.55);
-        if (riseFrom === null) riseFrom = at;
-      }
-      if (x.kind === "rafaga") tap(at, 0.5 + (0.35 * ++burst) / bursts);
-      if (x.kind === "final") {
-        rise(Math.max(riseFrom ?? 0, at - 4), at, 0.3);
-        boom(at, 0.95, 2.4);
-        brass(at, 0.2, Math.min(2.2, x.end - x.start + 0.3));
+      if (x.kind === "escena") boom(at, 0.72, 1.7);
+      if (x.kind === "cierre") {
+        rise(Math.max(0, at - 1.1), at, 0.14);
+        boom(at, 0.9, 2.1);
+        brass(at, 0.1, 1.3);
       }
       at += x.end - x.start;
     }
@@ -881,11 +873,11 @@ window.RedClipsHQ = (() => {
             // Cada escena entra y sale suave, sin cortes secos de sonido.
             const g = ctx.createGain(),
               lenS = s.length,
-              i = Math.min(lenS / 2, Math.max(0.04, o.fadeIn || 0)),
-              f = Math.min(lenS / 2, Math.max(0.05, o.fadeOut || 0));
+              i = Math.min(lenS / 2, o.audioIn ?? 0.05),
+              f = Math.min(lenS / 2, o.audioOut ?? 0.1);
             g.gain.setValueAtTime(0, start);
-            g.gain.linearRampToValueAtTime(0.85, start + i);
-            g.gain.setValueAtTime(0.85, start + lenS - f);
+            g.gain.linearRampToValueAtTime(1, start + i);
+            g.gain.setValueAtTime(1, start + lenS - f);
             g.gain.linearRampToValueAtTime(0, start + lenS);
             n.connect(g);
             g.connect(ctx.destination);
@@ -2934,76 +2926,285 @@ function makeClipPlans(total, target, samples = [], outro = 0) {
   return plans;
 }
 // Montaje de tráiler: gancho, calma que se apaga a negro, ritmo, ráfaga y final.
-function makeTrailerPlans(total, target, samples = [], hasEnd = true) {
+// Busca las pausas del narrador para no cortar nunca una frase por la mitad.
+const SPEECH_RATE = 50;
+async function speechEnvelope(a, token, note) {
+  const file = a.file || (await (await fetch(a.url)).blob()),
+    from = a.start,
+    to = a.end,
+    env = new Float32Array(Math.ceil((to - from) * SPEECH_RATE) + 1);
+  // Solo la zona de la voz humana, para que la música de fondo no confunda.
+  const feed = (d, rate, t0) => {
+    const lo = Math.exp((-2 * Math.PI * 250) / rate),
+      hi = 1 - Math.exp((-2 * Math.PI * 3200) / rate),
+      size = rate / SPEECH_RATE;
+    let px = 0,
+      hp = 0,
+      lp = 0,
+      sum = 0,
+      n = 0,
+      slot = -1;
+    for (let i = 0; i < d.length; i++) {
+      hp = lo * (hp + d[i] - px);
+      px = d[i];
+      lp += hi * (hp - lp);
+      const k = Math.floor((t0 - from) * SPEECH_RATE + i / size);
+      if (k !== slot) {
+        if (n && slot >= 0 && slot < env.length) env[slot] = Math.max(env[slot], Math.sqrt(sum / n));
+        sum = n = 0;
+        slot = k;
+      }
+      sum += lp * lp;
+      n++;
+    }
+  };
+  if (window.RedFastFrames?.audioRange) {
+    let ok = true;
+    for (let t = from; t < to; t += 30) {
+      if (token !== runToken) throw new Error("Análisis cancelado.");
+      note(Math.round(((t - from) * 100) / (to - from)));
+      const b = await window.RedFastFrames.audioRange(file, t, Math.min(to, t + 30)).catch(() => null);
+      if (!b) {
+        ok = false;
+        break;
+      }
+      if (b.silent) continue;
+      feed(b.buffer.getChannelData(0), b.buffer.sampleRate, t - b.offset);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    if (ok) return env;
+    env.fill(0);
+  }
+  if (file.size > 400e6) return null;
+  const o = new OfflineAudioContext(1, 16000, 16000),
+    b = await o.decodeAudioData(await file.arrayBuffer());
+  feed(b.getChannelData(0).subarray(Math.floor(from * 16000), Math.ceil(to * 16000)), 16000, from);
+  return env;
+}
+// Devuelve los puntos donde se puede cortar: fin de una frase y comienzo de la siguiente.
+function pausesOf(env) {
+  const n = env.length,
+    db = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0,
+      c = 0;
+    for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) {
+      s += env[k];
+      c++;
+    }
+    db[i] = 20 * Math.log10(s / c + 1e-5);
+  }
+  const cuts = [],
+    short = [],
+    win = 10 * SPEECH_RATE,
+    voice = new Uint8Array(n);
+  let low = -100,
+    high = -100;
+  for (let i = 0; i < n; i++) {
+    if (i % SPEECH_RATE === 0) {
+      // Se mira antes y después por separado: una pelea ruidosa no debe tapar la voz vecina.
+      const level = (x, y) => {
+        const part = Array.from(db.subarray(Math.max(0, x), Math.min(n, y))).sort((p, q) => p - q);
+        return part.length < 3 * SPEECH_RATE ? null : [part[Math.floor(part.length * 0.08)], part[Math.floor(part.length * 0.85)]];
+      };
+      const sides = [level(i - win, i + SPEECH_RATE), level(i - SPEECH_RATE, i + win), level(i - win / 2, i + win / 2)].filter((v) => v && v[1] > -58 && v[1] - v[0] > 7);
+      [low, high] = sides.length ? sides.reduce((p, q) => (q[1] < p[1] ? q : p)) : [-100, -100];
+    }
+    voice[i] = high > -58 && high - low > 7 && db[i] > Math.max(low + (high - low) * 0.27, high - 24) ? 1 : 0;
+  }
+  // Un chasquido suelto dentro de una pausa no cuenta como voz.
+  for (let i = 0; i < n; ) {
+    let j = i;
+    while (j < n && voice[j] === voice[i]) j++;
+    if (voice[i] && j - i < 4) voice.fill(0, i, j);
+    i = j;
+  }
+  // Con música de fondo se exige una pausa más larga para no confundirse.
+  const floor = Array.from(db).sort((a, b) => a - b)[Math.floor(n * 0.12)],
+    least = floor > -52 ? 0.32 : 0.26;
+  for (let i = 0; i < n; ) {
+    let j = i;
+    while (j < n && voice[j] === voice[i]) j++;
+    if (!voice[i] && (j - i) / SPEECH_RATE >= least)
+      cuts.push({ a: i / SPEECH_RATE, b: j / SPEECH_RATE, pause: (j - i) / SPEECH_RATE });
+    else if (!voice[i] && (j - i) / SPEECH_RATE >= 0.12)
+      short.push({ a: i / SPEECH_RATE, b: j / SPEECH_RATE, pause: (j - i) / SPEECH_RATE / 2 });
+    i = j;
+  }
+  // En un tramo largo sin pausas claras se aceptan también las respiraciones cortas.
+  const marks = [0, ...cuts.map((c) => c.a), n / SPEECH_RATE],
+    extra = short.filter((c) => {
+      const k = marks.findIndex((m) => m > c.a);
+      return k > 0 && marks[k] - marks[k - 1] > 9;
+    });
+  return { cuts: [...cuts, ...extra].sort((a, b) => a.a - b.a), voice, db };
+}
+async function findPhrases(token) {
+  const cuts = [],
+    voiceAt = [];
+  let spoken = false;
+  for (const r of items()) {
+    let found = null;
+    if (r.a.kind === "video" && !$("mute").checked)
+      try {
+        const env = await speechEnvelope(r.a, token, (p) => batchStatus("Escuchando dónde termina cada frase · " + p + "%"));
+        if (env) found = pausesOf(env);
+      } catch (e) {
+        if (token !== runToken) throw e;
+        console.warn("Frases:", e);
+      }
+    const list = [{ a: 0, b: 0, pause: 0.6, edge: true }, ...(found?.cuts || []).filter((c) => c.b > 0.05 && c.a < r.d - 0.05), { a: r.d, b: r.d, pause: 0.6, edge: true }];
+    // Donde no hay ni una pausa (música, pelea) se corta en el momento de menos sonido.
+    const all = [];
+    for (let i = 0; i < list.length; i++) {
+      all.push(list[i]);
+      const next = list[i + 1];
+      if (!next) break;
+      const talk = found ? found.voice.subarray(Math.floor(list[i].b * SPEECH_RATE), Math.floor(next.a * SPEECH_RATE)).some((v) => v) : false;
+      if (next.a - list[i].b > (talk ? 16 : 2.5))
+        for (let t = list[i].b + 1.5; t < next.a - 1; t += 1.5) {
+          let x = t;
+          if (found) {
+            let best = 1e9;
+            for (let k = Math.floor((t - 0.6) * SPEECH_RATE); k < (t + 0.6) * SPEECH_RATE; k++)
+              if (found.db[k] < best) {
+                best = found.db[k];
+                x = k / SPEECH_RATE;
+              }
+          }
+          all.push({ a: x, b: x, pause: 0.05 });
+        }
+    }
+    if (found?.cuts.length) spoken = true;
+    cuts.push(all.map((c) => ({ ...c, a: r.start + c.a, b: r.start + c.b })));
+    if (found) voiceAt.push({ start: r.start, voice: found.voice });
+  }
+  const talk = (s, e) => {
+    const v = voiceAt.filter((x) => x.start <= s).pop();
+    if (!v) return 0;
+    const p = v.voice.subarray(Math.floor((s - v.start) * SPEECH_RATE), Math.ceil((e - v.start) * SPEECH_RATE));
+    return p.length ? p.reduce((n, x) => n + x, 0) / p.length : 0;
+  };
+  return { cuts, talk, spoken };
+}
+// Pocas escenas, pero completas: cada una empieza y termina en una pausa.
+function makeTrailerPlans(total, target, samples = [], hasEnd = true, phrases = null) {
   if (!Number.isFinite(total) || total < 1.2) return [];
   const outro = Math.min(hasEnd ? 3.1 : 1.3, target * 0.24),
     gap = Math.min(0.55, outro * 0.25),
-    content = Math.min(Math.max(1, target - outro), total * 0.8),
+    content = Math.min(Math.max(1, target - outro), total * 0.9),
+    slots = Math.max(1, Math.min(target <= 11 ? 2 : target <= 15 ? 3 : target <= 18 ? 4 : target <= 30 ? 5 : target <= 45 ? 7 : 9, Math.floor(content / 2) || 1)),
+    ideal = content / slots,
+    sorted = samples.map((q) => q.motion).sort((a, b) => a - b),
+    median = sorted[Math.floor(sorted.length / 2)] || 0,
+    step = samples.length > 1 ? samples[1].t - samples[0].t : 1,
+    groups = phrases?.cuts || [
+      Array.from({ length: Math.max(2, Math.ceil(total / Math.min(1, total / 8)) + 1) }, (_, i, n = Math.ceil(total / Math.min(1, total / 8))) => ({ a: Math.min(total, (i * total) / n), b: Math.min(total, (i * total) / n), pause: 0.1 })),
+    ],
+    talk = phrases?.talk || (() => 0);
+  const stats = (s, e) => {
+    let list = samples.filter((q) => q.t >= s - step * 0.3 && q.t <= e + step * 0.3);
+    if (!list.length && samples.length) list = [samples.reduce((a, b) => (Math.abs(b.t - (s + e) / 2) < Math.abs(a.t - (s + e) / 2) ? b : a))];
+    const mean = (k) => (list.length ? list.reduce((n, q) => n + q[k], 0) / list.length : 0);
+    return { activity: mean("activity"), motion: mean("motion"), face: mean("face"), list };
+  };
+  const pool = [],
+    small = Math.min(1.6, ideal * 0.6),
+    big = Math.max(content * 0.95, ideal * 1.6);
+  for (const g of groups)
+    for (let i = 0; i < g.length - 1; i++)
+      for (let j = i + 1; j < g.length; j++) {
+        const from = g[i],
+          to = g[j],
+          start = from.b - Math.min(0.18, from.pause * 0.4),
+          tail = to.edge ? 0 : Math.min(0.45, to.pause * 0.6),
+          end = to.a + tail,
+          len = end - start;
+        if (len > big) break;
+        if (len < small) continue;
+        const s = stats(start, end),
+          calmEnough = samples.length ? s.list.filter((q) => q.motion >= Math.max(0.16, median * 1.5)).length / (s.list.length || 1) : 0;
+        pool.push({
+          start: Math.max(0, start),
+          end: Math.min(total, end),
+          len,
+          tail,
+          head: from.edge ? 0 : Math.min(0.18, from.pause * 0.4),
+          // Pausa larga = fin de oración; pausa corta = apenas una coma.
+          clean: Math.min(0.7, from.pause) + Math.min(0.7, to.pause) * 1.5,
+          talk: talk(start, end),
+          fight: calmEnough >= 0.75 && s.motion >= Math.max(0.16, median * 1.5),
+          ...s,
+        });
+      }
+  if (!pool.length) pool.push({ start: 0, end: Math.min(total, content), len: Math.min(total, content), tail: 0, head: 0, clean: 0, talk: 0, fight: false, ...stats(0, content) });
+  const overlap = (a, b) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start)) / Math.min(a.len, b.len),
     plans = [],
     used = [];
-  const shots = [];
-  const add = (kind, share, each, extra, least = 1) => {
-    const n = Math.max(least, Math.round((content * share) / each)),
-      len = (content * share) / n;
-    for (let i = 0; i < n; i++) shots.push({ kind, len, ...extra(len) });
-  };
-  add("gancho", 0.1, 99, (l) => ({ fadeIn: 0, fadeOut: Math.min(0.4, l * 0.4) }));
-  add("calma", 0.34, 2.6, (l) => ({ fadeIn: Math.min(0.5, l * 0.25), fadeOut: Math.min(0.55, l * 0.3) }));
-  add("ritmo", 0.26, 1.3, (l) => ({ fadeIn: Math.min(0.16, l * 0.2), fadeOut: Math.min(0.16, l * 0.2) }));
-  add("rafaga", 0.14, 0.55, () => ({ fadeIn: 0, fadeOut: 0, flash: true }), 2);
-  add("final", 0.16, 99, (l) => ({ fadeIn: Math.min(0.12, l * 0.1), fadeOut: Math.min(1.5, l * 0.6) }));
-  const near = (t) =>
-    samples.length
-      ? samples.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a))
-      : null;
-  const overlap = (a, la, b, lb) =>
-    Math.max(0, Math.min(a + la, b + lb) - Math.max(a, b)) / Math.min(la, lb);
   for (let i = 0; i < 7; i++) {
     const mine = [];
-    const pick = (shot, order) => {
-      const last = Math.max(0, total - shot.len - 0.05),
-        list = samples.map((q) => ({ ...q, start: clamp(q.t - shot.len * 0.35, 0, last) }));
-      for (let k = 0; k < 24; k++) {
-        const start = (last * (k + 0.5)) / 24,
-          q = near(start + shot.len * 0.35);
-        list.push({ activity: (q?.activity || 0) * 0.6, motion: (q?.motion || 0) * 0.6, face: 0, start });
+    let left = content;
+    const choose = (want, max, fight) => {
+      let best = null,
+        top = -1e9;
+      for (const q of pool) {
+        if (q.len > max || (fight && !q.fight) || mine.some((m) => overlap(q, m) > 0.02)) continue;
+        const v =
+          q.activity * 3 + q.motion * 0.8 + q.face * 0.8 + q.talk * 0.7 + q.clean * 1.3 -
+          Math.abs(q.len - want) / Math.max(1, want) * (q.len < want ? 1.6 : 1.1) -
+          mine.filter((m) => Math.abs(m.end - q.start) < 0.8 || Math.abs(q.end - m.start) < 0.8).length * 0.9 -
+          used.reduce((n, m) => n + overlap(q, m), 0) * 2.6 +
+          Math.sin((i + 1) * 12.9 + mine.length * 4.1 + q.start * 5.3) * 0.2;
+        if (v > top) {
+          top = v;
+          best = q;
+        }
       }
-      const calm = shot.kind === "calma" || shot.kind === "final";
-      const score = (q) =>
-        (calm
-          ? q.activity * 1.6 + q.face * 1.8 - q.motion * 0.7
-          : q.activity * 4 + q.motion * 1.6 + q.face * 0.4) -
-        (samples.length && !q.activity ? 2 : 0) -
-        mine.reduce((n, m) => n + overlap(q.start, shot.len, m.start, m.len), 0) * 7 -
-        used.reduce((n, m) => n + overlap(q.start, shot.len, m.start, m.len), 0) * 3 +
-        Math.sin((i + 1) * 12.9 + order * 4.1 + q.start * 5.3) * 0.22;
-      const best = list.reduce((a, b) => (score(b) > score(a) ? b : a));
-      mine.push({ start: best.start, len: shot.len });
-      return {
-        ...shot,
-        start: best.start,
-        end: best.start + shot.len,
-        activity: best.activity,
-        face: best.face,
-        motion: best.motion,
-        fx: $("batchFollow").checked ? near(best.start + shot.len * 0.4)?.fx : undefined,
-        bars: $("batchBars").checked,
-      };
+      if (best) {
+        mine.push(best);
+        left -= best.len;
+      }
+      return best;
     };
-    // Las escenas fuertes se eligen primero; después las tranquilas.
-    const rank = { gancho: 0, final: 1, rafaga: 2, ritmo: 3, calma: 4 },
-      parts = new Array(shots.length);
-    shots
-      .map((shot, order) => ({ shot, order }))
-      .sort((a, b) => rank[a.shot.kind] - rank[b.shot.kind])
-      .forEach(({ shot, order }) => (parts[order] = pick(shot, order)));
-    // Cada bloque cuenta la historia en orden.
-    for (const kind of ["calma", "ritmo"]) {
-      const where = parts.map((x, k) => (x.kind === kind ? k : -1)).filter((k) => k >= 0),
-        sorted = where.map((k) => parts[k]).sort((a, b) => a.start - b.start);
-      where.forEach((k, n) => (parts[k] = sorted[n]));
+    // Una pelea se muestra casi entera: ocupa la mayor parte del clip.
+    const fight = pool.some((q) => q.fight && q.len >= content * 0.5 && !used.some((m) => overlap(q, m) > 0.3));
+    if (fight) choose(content * 0.68, content * 0.8, true);
+    const count = fight && mine.length ? 1 + Math.max(1, Math.round(left / ideal) - 1) : slots;
+    while (mine.length < count && left > small * 0.9) {
+      const want = left / (count - mine.length);
+      if (!choose(want, Math.min(left + 1.8, want * 1.9 + 0.6), false)) break;
     }
+    if (!mine.length) mine.push(pool.reduce((a, b) => (Math.abs(b.len - content) < Math.abs(a.len - content) ? b : a)));
     used.push(...mine);
+    mine.sort((a, b) => a.start - b.start);
+    // Dos tramos pegados son la misma escena: se dejan seguidos, sin corte.
+    for (let k = mine.length - 1; k > 0; k--) {
+      const a = mine[k - 1],
+        b = mine[k];
+      if (b.start - a.end > (a.fight && b.fight ? 2 : 0.8) || b.start < a.end - 0.5) continue;
+      mine.splice(k - 1, 2, { ...a, end: b.end, len: b.end - a.start, tail: b.tail, fight: a.fight || b.fight });
+    }
+    const length = mine.reduce((n, m) => n + m.end - m.start, 0),
+      parts = mine.map((m, k) => {
+        const lastOne = k === mine.length - 1,
+          mid = (m.start + m.end) / 2;
+        return {
+          kind: lastOne && k ? "cierre" : k ? "escena" : "gancho",
+          start: m.start,
+          end: m.end,
+          fight: m.fight,
+          activity: m.activity,
+          motion: m.motion,
+          face: m.face,
+          fadeIn: k ? 0.28 : 0,
+          fadeOut: lastOne ? Math.max(0.45, Math.min(0.7, m.tail + 0.25)) : Math.max(0.3, Math.min(0.5, m.tail + 0.05)),
+          // El sonido solo baja dentro de la pausa; así la última palabra se oye entera.
+          audioIn: Math.max(0.03, Math.min(0.12, m.head)),
+          audioOut: Math.max(0.05, Math.min(0.3, m.tail * 0.7)),
+          fx: $("batchFollow").checked && samples.length ? samples.reduce((a, b) => (Math.abs(b.t - mid) < Math.abs(a.t - mid) ? b : a)).fx : undefined,
+          bars: $("batchBars").checked,
+        };
+      });
     plans.push({
       id: i + 1,
       trailer: true,
@@ -3011,14 +3212,14 @@ function makeTrailerPlans(total, target, samples = [], hasEnd = true) {
       parts,
       start: parts[0].start,
       end: parts[0].end,
-      contentDuration: content,
-      duration: content + outro,
+      contentDuration: length,
+      duration: length + outro,
       outro,
       gap,
       thumb: null,
       file: null,
       recommended: i === 0 && samples.length > 0,
-      signal: "Tráiler · apagados a negro y golpe final",
+      signal: fight && parts.some((p) => p.fight) ? "Pelea larga · casi completa" : phrases?.spoken ? "Escenas completas · sin cortar frases" : "Escenas completas",
     });
   }
   return plans;
@@ -3481,7 +3682,8 @@ $("generateBatch").onclick = async () => {
   const hasEnd =
       ($("logoOutro").checked && logos.length > 0) ||
       ($("showTitle").checked && !!$("title").value.trim());
-  const build = (samples) => makeTrailerPlans(total, wanted, samples, hasEnd);
+  let phrases = null;
+  const build = (samples) => makeTrailerPlans(total, wanted, samples, hasEnd, phrases);
   let plans = build([]);
   if (!plans.length) {
     batchStatus(
@@ -3500,6 +3702,11 @@ $("generateBatch").onclick = async () => {
     token = runToken;
   try {
     let analyzed = false;
+    if (assets.length) {
+      batchStatus("Escuchando dónde termina cada frase…");
+      phrases = await findPhrases(token);
+      plans = build([]);
+    }
     if (
       $("batchMode").value === "activity" &&
       assets.some((a) => a.kind === "video")
@@ -3537,10 +3744,11 @@ $("generateBatch").onclick = async () => {
     }
     batchStatus(
       "7 montajes preparados · " +
-        plans[0].duration.toFixed(1) +
-        " s · " +
-        plans[0].parts.length +
-        " escenas por reel. " +
+        Math.round(Math.min(...plans.map((q) => q.duration))) +
+        " a " +
+        Math.round(Math.max(...plans.map((q) => q.duration))) +
+        " s · pocas escenas, pero completas. " +
+        (phrases?.spoken ? "Cada corte cae en una pausa de la voz. " : "") +
         (analyzed
           ? "Ordenados por actividad visual y variedad. "
           : "Repartidos por distintas zonas del video. ") +
@@ -4961,6 +5169,10 @@ self.onmessage=async({data:m})=>{
       halfH = (boxH / 2 + fs * 0.3) * scale;
     textBoxes.push({ c, type, x0: cx - half, x1: cx + half, y0: cy - halfH, y1: cy + halfH });
   }
+  const lastCanvas = document.createElement("canvas"),
+    lastFrame = { of: null, w: 0, h: 0 },
+    prevOf = (c) => video[video.indexOf(c) - 1] || null,
+    nextCross = (c) => ["cross", "crosslong", "wipe", "iris"].includes((video[video.indexOf(c) + 1]?.visual || visual).transition);
   function paint() {
     const w = cv.width,
       h = cv.height;
@@ -4991,6 +5203,9 @@ self.onmessage=async({data:m})=>{
           : f.anim === "kenburns" ? 1.06 + 0.12 * local
           : f.anim === "pulse" ? 1 + 0.04 * Math.pow(Math.sin(at * Math.PI * 1.6), 2)
           : f.anim === "shake" ? 1.06
+          : f.anim === "dolly" ? 1 + 0.07 * local
+          : f.anim === "dollyout" ? 1.07 - 0.07 * local
+          : ["panl", "panr", "craneup", "cranedown"].includes(f.anim) ? 1.1
           : 1;
         if (f.transition === "zoomin") zoom *= 1 + 0.35 * (1 - easeOut(inP));
         const cover = Math.max(w / iw, h / ih),
@@ -5025,6 +5240,8 @@ self.onmessage=async({data:m})=>{
               )
             : 0);
         let dy = (h - ih * scale) / 2;
+        if (f.anim === "panl" || f.anim === "panr") dx += (f.anim === "panl" ? 0.5 - local : local - 0.5) * iw * scale * 0.09;
+        if (f.anim === "craneup" || f.anim === "cranedown") dy += (f.anim === "craneup" ? local - 0.5 : 0.5 - local) * ih * scale * 0.09;
         if (f.transition === "slide") dx += (1 - easeOut(inP)) * w;
         if (f.transition === "slideup") dy += (1 - easeOut(inP)) * h;
         if (f.anim === "shake") {
@@ -5038,6 +5255,36 @@ self.onmessage=async({data:m})=>{
         }
         ctx.restore();
         if (f.effect && f.effect !== "none") paintEffects(f, w, h);
+        // Disolver cruzado: la escena que se va se funde encima de la que llega.
+        if (hit.start > 0 && ["cross", "crosslong", "wipe", "iris"].includes(f.transition) && lastFrame.of === prevOf(hit.c) && lastFrame.w === w && lastFrame.h === h) {
+          const dur = Math.min(f.transition === "crosslong" ? 1.4 : 0.8, len * 0.6),
+            k = easeOut(clamp(at / dur, 0, 1));
+          if (k < 1) {
+            ctx.save();
+            if (f.transition === "wipe") {
+              ctx.beginPath();
+              ctx.rect(w * k, 0, w * (1 - k), h);
+              ctx.clip();
+            } else if (f.transition === "iris") {
+              ctx.beginPath();
+              ctx.rect(0, 0, w, h);
+              ctx.arc(w / 2, h / 2, Math.hypot(w, h) * 0.5 * k, 0, 7, true);
+              ctx.clip();
+            } else ctx.globalAlpha = 1 - clamp(at / dur, 0, 1);
+            ctx.drawImage(lastCanvas, 0, 0);
+            ctx.restore();
+          }
+        }
+        if (len - at < 0.12 && nextCross(hit.c)) {
+          if (lastCanvas.width !== w || lastCanvas.height !== h) {
+            lastCanvas.width = w;
+            lastCanvas.height = h;
+          }
+          lastCanvas.getContext("2d").drawImage(cv, 0, 0);
+          lastFrame.of = hit.c;
+          lastFrame.w = w;
+          lastFrame.h = h;
+        }
         if (f.transition === "flash" && edge < 1) {
           ctx.save();
           ctx.globalAlpha = 1 - edge;
@@ -8891,9 +9138,9 @@ self.onmessage=async({data:m})=>{
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) autoSave();
     });
-    const newB = mk("button", "button secondary small", "＋ Nuevo"),
+    const newB = mk("button", "button secondary small", "＋ Nuevo proyecto"),
       oldB = mk("button", "button secondary small", "↩ Anterior");
-    newB.title = "Empieza un proyecto vacío. El actual queda guardado en «Anterior».";
+    newB.title = "Borra todo de la mesa y empieza de cero. El actual queda guardado en «Anterior».";
     oldB.title = "Vuelve al proyecto que tenías antes de empezar uno nuevo";
     $("Save").before(newB, oldB);
     newB.onclick = async () => {
@@ -8967,6 +9214,15 @@ self.onmessage=async({data:m})=>{
       status("«" + name + "» aplicado " + (allClips ? "a todos los tramos." : "al tramo elegido."));
       draw();
     }
+    for (const [id, list] of [
+      ["Transition", [["cross", "Disolver cruzado"], ["crosslong", "Disolver lento de cine"], ["wipe", "Barrido lateral"], ["iris", "Círculo que se abre"]]],
+      ["Anim", [["dolly", "Cine: acercar lento"], ["dollyout", "Cine: alejar lento"], ["panl", "Cine: paneo a la izquierda"], ["panr", "Cine: paneo a la derecha"], ["craneup", "Cine: subir lento"], ["cranedown", "Cine: bajar lento"]]],
+    ])
+      for (const [v, n] of list) {
+        const o = mk("option", null, n);
+        o.value = v;
+        $(id).append(o);
+      }
     for (const [v, n] of [
       ["leak", "Fuga de luz"],
       ["tv", "Líneas de TV"],
