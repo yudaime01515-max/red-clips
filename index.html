@@ -4635,8 +4635,10 @@ self.onmessage=async({data:m})=>{
       "AudioTrack",
       "MusicTrack",
       "LogoTrack",
+      "Layer2Track",
+      "Layer3Track",
     ])
-      $(k).replaceChildren();
+      $(k)?.replaceChildren();
     function block(type, c, at, len, label) {
       const b = node(
         "button",
@@ -4654,6 +4656,7 @@ self.onmessage=async({data:m})=>{
           JSON.stringify(c.m.url) +
           ")";
       if (type === "audio" && c.role === "music") b.classList.add("music");
+      if (c.layer) b.classList.add("s2-over");
       b.onclick = (e) => {
         e.stopPropagation();
         if (exporting) return;
@@ -4664,7 +4667,9 @@ self.onmessage=async({data:m})=>{
         seek(clamp(here, at, at + len - 0.01));
       };
       $(
-        type === "video"
+        c.layer
+          ? "Layer" + c.layer + "Track"
+          : type === "video"
           ? "VideoTrack"
           : type === "text"
             ? "TextTrack"
@@ -4691,7 +4696,7 @@ self.onmessage=async({data:m})=>{
         c,
         c.at,
         c.end - c.start,
-        (c.muted ? "🔇 " : "♫ ") + c.m.file.name,
+        (c.muted ? "🔇 " : c.layer ? (c.keys?.length ? "◆ " : "") : "♫ ") + c.m.file.name,
       );
     if (logo && d) {
       const b = node("button", logo.file.name, "ls-block logo");
@@ -4890,9 +4895,12 @@ self.onmessage=async({data:m})=>{
       if (kind === "audio") {
         second.start = c.start + local;
         c.end = second.start;
-        second.el = document.createElement("audio");
-        second.el.src = c.m.url;
-        second.el.preload = "auto";
+        second.el = trackEl(c.m);
+        if (c.keys?.length) {
+          const cutPose = layerPose(c, local);
+          second.keys = [{ t: 0, ...cutPose }, ...c.keys.filter((k) => k.t > local).map((k) => ({ ...k, t: k.t - local }))];
+          c.keys = [...c.keys.filter((k) => k.t < local), { ...cutPose, t: local }];
+        }
         audio.push(second);
       } else {
         second.len = len - local;
@@ -4944,7 +4952,7 @@ self.onmessage=async({data:m})=>{
     else if (selected.type === "subtitle")
       subtitles = subtitles.filter((x) => x !== c);
     else {
-      c.el.pause();
+      c.el.pause?.();
       audio = audio.filter((x) => x !== c);
     }
     selected = null;
@@ -5294,6 +5302,7 @@ self.onmessage=async({data:m})=>{
         }
       }
     }
+    drawLayers(w, h);
     if (logo) {
       const iw = logo.el.naturalWidth,
         ih = logo.el.naturalHeight,
@@ -5342,7 +5351,7 @@ self.onmessage=async({data:m})=>{
     playing = false;
     if (active?.m.kind === "video") active.m.el.pause();
     active = null;
-    audio.forEach((a) => a.el.pause());
+    audio.forEach((a) => a.el.pause?.());
     $("Play").textContent = "▶ Reproducir";
   }
   function setMediaTime(e, x) {
@@ -5375,6 +5384,7 @@ self.onmessage=async({data:m})=>{
         hit.c.start + Math.min((t - hit.start) * sp(hit.c), hit.c.end - hit.c.start),
       );
     }
+    if (mine === token) await seekLayers(t);
     if (mine === token) {
       paint();
       renderTime();
@@ -5404,6 +5414,7 @@ self.onmessage=async({data:m})=>{
   }
   function audioSync(x) {
     for (const a of audio) {
+      if (a.m.kind === "image") continue;
       const local = x - a.at,
         valid = local >= 0 && local < a.end - a.start,
         el = a.el;
@@ -5937,7 +5948,7 @@ self.onmessage=async({data:m})=>{
       return;
     }
     const voices = audio.filter(
-      (a) => a.role !== "music" && !a.muted && a.volume > 0,
+      (a) => a.role !== "music" && a.m.kind !== "image" && !a.muted && a.volume > 0,
     );
     const items = [
       ...segments()
@@ -6492,6 +6503,188 @@ self.onmessage=async({data:m})=>{
   const P = globalThis.RedPro,
     layer = document.createElement("canvas"),
     lc = layer.getContext("2d", { willReadFrequently: true });
+
+  /* ===== Varias pistas: videos e imágenes encima del video principal ===== */
+  const layerStart = (c) => c.layer > 0;
+  function trackEl(m) {
+    const el = m.kind === "image" ? new Image() : document.createElement(m.kind === "video" ? "video" : "audio");
+    if (m.kind !== "image") {
+      el.preload = "auto";
+      el.playsInline = true;
+    }
+    el.src = m.url;
+    return el;
+  }
+  const layersAt = (x) =>
+    audio
+      .filter((c) => layerStart(c) && x >= c.at && x < c.at + c.end - c.start)
+      .sort((a, b) => a.layer - b.layer || audio.indexOf(a) - audio.indexOf(b));
+  const LAYER_KEYS = ["x", "y", "size", "opacity", "rot"],
+    layerBase = { x: 0.5, y: 0.5, size: 45, opacity: 100, rot: 0 };
+  // Posición de la capa en un momento: entre dos puntos fijados se mueve suave.
+  function layerPose(c, local) {
+    const p = {};
+    for (const k of LAYER_KEYS) p[k] = c[k] ?? layerBase[k];
+    const ks = c.keys;
+    if (!ks?.length) return p;
+    const next = ks.findIndex((k) => k.t > local);
+    if (next === 0) return { ...p, ...ks[0] };
+    if (next < 0) return { ...p, ...ks[ks.length - 1] };
+    const a = ks[next - 1],
+      b = ks[next],
+      u = (local - a.t) / Math.max(0.001, b.t - a.t),
+      e = u * u * (3 - 2 * u);
+    for (const k of LAYER_KEYS) p[k] = a[k] + (b[k] - a[k]) * e;
+    return p;
+  }
+  // Cambia la posición: si la capa tiene puntos, guarda el punto de este momento.
+  function setPose(c, change) {
+    if (!c.keys?.length) {
+      Object.assign(c, change);
+      return;
+    }
+    const local = clamp(t - c.at, 0, c.end - c.start),
+      pose = { ...layerPose(c, local), ...change, t: local },
+      keys = c.keys.filter((k) => Math.abs(k.t - local) > 0.05);
+    keys.push(Object.fromEntries(["t", ...LAYER_KEYS].map((k) => [k, pose[k]])));
+    c.keys = keys.sort((a, b) => a.t - b.t);
+  }
+  const greenCanvas = document.createElement("canvas");
+  function drawLayers(w, h) {
+    for (const c of layersAt(t)) {
+      const e = frameOverride.get(c.el) || c.el,
+        iw = e.videoWidth || e.naturalWidth || e.width,
+        ih = e.videoHeight || e.naturalHeight || e.height;
+      if (!iw || !ih || (e.tagName === "VIDEO" && e.readyState < 2)) continue;
+      const local = t - c.at,
+        len = c.end - c.start,
+        p = layerPose(c, local),
+        round = c.shape === "circle",
+        dw = (w * p.size) / 100,
+        dh = round ? dw : (dw * ih) / iw,
+        cx = p.x * w,
+        cy = p.y * h,
+        u = clamp(local / 0.45, 0, 1),
+        v = clamp((len - local) / 0.45, 0, 1),
+        k = easeOut(Math.min(u, c.outro ? v : 1));
+      let alpha = p.opacity / 100,
+        grow = 1,
+        sx = 0,
+        sy = 0;
+      if (c.enter && c.enter !== "none") {
+        alpha *= Math.min(1, k * 1.2);
+        if (c.enter === "pop") grow = 0.6 + 0.4 * k + 0.08 * Math.sin(k * Math.PI);
+        if (c.enter === "left") sx = -(1 - k) * w * 0.5;
+        if (c.enter === "right") sx = (1 - k) * w * 0.5;
+        if (c.enter === "up") sy = (1 - k) * h * 0.5;
+      }
+      let src = e;
+      if (c.green) {
+        const gw = Math.max(2, Math.round(Math.min(iw, dw * 1.1))),
+          gh = Math.max(2, Math.round((gw * ih) / iw));
+        if (greenCanvas.width !== gw || greenCanvas.height !== gh) {
+          greenCanvas.width = gw;
+          greenCanvas.height = gh;
+        }
+        const g = greenCanvas.getContext("2d", { willReadFrequently: true });
+        g.clearRect(0, 0, gw, gh);
+        g.drawImage(e, 0, 0, gw, gh);
+        const im = g.getImageData(0, 0, gw, gh),
+          d = im.data,
+          lim = 70 - (c.greenLevel ?? 50) * 0.9;
+        for (let i = 0; i < d.length; i += 4) {
+          const m = Math.max(d[i], d[i + 2]),
+            dif = d[i + 1] - m;
+          if (dif > lim) {
+            d[i + 3] = Math.max(0, 255 - (dif - lim) * 9);
+            d[i + 1] = m;
+          }
+        }
+        g.putImageData(im, 0, 0);
+        src = greenCanvas;
+      }
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.translate(cx + sx, cy + sy);
+      ctx.rotate((p.rot * Math.PI) / 180);
+      ctx.scale(grow, grow);
+      const path = () => {
+        ctx.beginPath();
+        if (round) ctx.arc(0, 0, dw / 2, 0, 7);
+        else if (c.shape === "round") ctx.roundRect(-dw / 2, -dh / 2, dw, dh, Math.min(dw, dh) * 0.1);
+        else ctx.rect(-dw / 2, -dh / 2, dw, dh);
+      };
+      if (c.blend && c.blend !== "normal") ctx.globalCompositeOperation = c.blend;
+      ctx.save();
+      path();
+      ctx.clip();
+      if (c.flip) ctx.scale(-1, 1);
+      const s = round ? Math.max(dw / iw, dh / ih) : dw / iw;
+      ctx.drawImage(src, (-iw * s) / 2, (-ih * s) / 2, iw * s, ih * s);
+      ctx.restore();
+      if (c.border) {
+        path();
+        ctx.lineWidth = Math.max(2, (Math.min(w, h) * c.border) / 400);
+        ctx.strokeStyle = c.borderColor || "#ffffff";
+        ctx.stroke();
+      }
+      ctx.restore();
+      const box = { type: "audio", c, x0: cx - dw / 2, x1: cx + dw / 2, y0: cy - dh / 2, y1: cy + dh / 2 };
+      textBoxes.push(box);
+      if (!exporting && !playing && selected?.type === "audio" && selected.id === c.id) {
+        const q = Math.max(6, w / 110);
+        ctx.save();
+        ctx.strokeStyle = "#ff3355";
+        ctx.lineWidth = Math.max(1.5, w / 700);
+        ctx.strokeRect(box.x0, box.y0, dw, dh);
+        ctx.fillStyle = "#fff";
+        for (const [x, y] of [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]) {
+          ctx.fillRect(x - q / 2, y - q / 2, q, q);
+          ctx.strokeRect(x - q / 2, y - q / 2, q, q);
+        }
+        ctx.restore();
+      }
+    }
+  }
+  async function seekLayers(x) {
+    await Promise.all(layersAt(x).filter((c) => c.m.kind === "video").map((c) => setMediaTime(c.el, c.start + x - c.at)));
+  }
+  // Al exportar, cada capa lee sus cuadros por su cuenta para salir exacta.
+  const layerSessions = new Map();
+  async function exportLayers(x, fast) {
+    for (const c of layersAt(x)) {
+      if (c.m.kind !== "video") continue;
+      let got = null;
+      if (fast && window.RedFastFrames) {
+        if (!layerSessions.has(c.id)) layerSessions.set(c.id, new window.RedFastFrames.Session());
+        got = await layerSessions.get(c.id).frame(c.m.file, c.start + x - c.at, c.el);
+      }
+      if (!got) {
+        for (let i = 0; i < 80 && c.el.readyState < 1; i++) await new Promise((r) => setTimeout(r, 100));
+        await exactSeek(c.el, c.start + x - c.at);
+      }
+    }
+  }
+  function closeLayers() {
+    for (const s of layerSessions.values()) s.close();
+    layerSessions.clear();
+  }
+  function addLayer(m, at, n = 2) {
+    if (exporting) return null;
+    if (!duration()) {
+      status("Primero pon un video en la pista principal.", true);
+      return null;
+    }
+    stop();
+    const c = { id: uid(), m, at: clamp(at, 0, Math.max(0, duration() - 0.1)), start: 0, end: m.len, volume: 1, muted: false, layer: n, ...layerBase, shape: "none", enter: "none", el: trackEl(m) };
+    audio.push(c);
+    selected = { type: "audio", id: c.id };
+    setPane("props");
+    refresh();
+    c.el.addEventListener(m.kind === "image" ? "load" : "loadeddata", () => seek(t), { once: true });
+    seek(t);
+    return c;
+  }
   function drawAdvanced(e, f, p, x, y, w, h) {
     const tr = P.transform(f, p),
       mask = f.mask || "none",
@@ -6740,9 +6933,7 @@ self.onmessage=async({data:m})=>{
         aa = d.audio.map(({ mediaId, ...c }) => {
           const m = map.get(mediaId);
           if (!m) throw Error("Falta audio guardado");
-          const el = document.createElement("audio");
-          el.src = m.url;
-          return { ...c, m, el };
+          return { ...c, m, el: trackEl(m) };
         });
       if (vv.some((c) => !c.m)) throw Error("Faltan medios guardados");
       for (const m of [...library, ...(logo ? [logo] : [])])
@@ -6782,7 +6973,7 @@ self.onmessage=async({data:m})=>{
       ...segments()
         .filter((s) => s.c.m.kind === "video")
         .map((s) => ({ c: s.c, at: s.start })),
-      ...audio.map((c) => ({ c, at: c.at })),
+      ...audio.filter((c) => c.m.kind !== "image").map((c) => ({ c, at: c.at })),
     ].filter(({ c }) => !c.muted && c.volume > 0);
     if (!clips.length) return null;
     if (!globalThis.OfflineAudioContext || !globalThis.AudioEncoder)
@@ -6978,6 +7169,7 @@ self.onmessage=async({data:m})=>{
         if (hit?.c.m.kind === "video") {
           await exactSeek(hit.c.m.el, hit.c.start + (t - hit.start) * sp(hit.c));
         }
+        await exportLayers(t, false);
         paint();
         const v = new VideoFrame(cv, {
           timestamp: Math.round((i / fps) * 1e6),
@@ -7519,7 +7711,7 @@ self.onmessage=async({data:m})=>{
       ...segments()
         .filter((s) => s.c.m.kind === "video")
         .map((s) => ({ c: s.c, at: s.start })),
-      ...audio.map((c) => ({ c, at: c.at })),
+      ...audio.filter((c) => c.m.kind !== "image").map((c) => ({ c, at: c.at })),
     ].filter(({ c }) => !c.muted && c.volume > 0);
   }
   async function wholeBuffer(o, c, cache) {
@@ -7835,6 +8027,7 @@ self.onmessage=async({data:m})=>{
             got = session ? await session.frame(hit.c.m.file, src, hit.c.m.el) : null;
           if (!got) await exactSeek(hit.c.m.el, src);
         }
+        await exportLayers(t, true);
         paint();
         const vf = new VideoFrame(cv, {
           timestamp: Math.round((i * 1e6) / fps),
@@ -7917,6 +8110,7 @@ self.onmessage=async({data:m})=>{
     } finally {
       try {
         session?.close();
+        closeLayers();
       } catch {}
       try {
         window.RedFastFrames?.closeAudio();
@@ -8073,8 +8267,7 @@ self.onmessage=async({data:m})=>{
       } else {
         copy.at = c.at + (c.end - c.start) / sp(c);
         if (c.el) {
-          copy.el = c.el.cloneNode();
-          copy.el.src = c.m.url;
+          copy.el = trackEl(c.m);
         }
         audio.push(copy);
       }
@@ -8564,8 +8757,11 @@ self.onmessage=async({data:m})=>{
         y = clamp((p.y - drag.oy) / cv.height, 0.03, 0.97);
       if (Math.abs(x - 0.5) < 0.015) x = 0.5;
       if (Math.abs(y - 0.5) < 0.015) y = 0.5;
-      c.x = x;
-      c.y = y;
+      if (c.layer) setPose(c, { x, y });
+      else {
+        c.x = x;
+        c.y = y;
+      }
       paint();
     });
     const dropText = () => {
@@ -8813,6 +9009,7 @@ self.onmessage=async({data:m})=>{
       prevTracks();
       root.classList.toggle("s2-nologo", !logo);
       root.classList.toggle("s2-nosub", !subtitles.length);
+      root.classList.toggle("s2-nov3", !audio.some((c) => c.layer));
       const d = duration(),
         scale = pps(),
         ruler = $("Ruler");
@@ -8837,6 +9034,194 @@ self.onmessage=async({data:m})=>{
           drawWave(b, { ...c, end: c.start + (c.end - c.start) * (shown / len) }, b.dataset.type, shown * scale);
         }
       }
+    };
+
+    /* ---------- Pistas de video 2 y 3 ---------- */
+    const rows = root.querySelectorAll(".ls-labels>div");
+    for (const n of [2, 3]) {
+      const tr = mk("div", "ls-track");
+      tr.id = "lsLayer" + n + "Track";
+      (n === 2 ? $("VideoTrack") : $("Layer2Track")).before(tr);
+      const lb = mk("div", "s2-lab" + n, "▣ Video " + n);
+      if (n === 2) rows[2].before(lb);
+      else rows[2].previousElementSibling.before(lb);
+    }
+    rows[5].classList.add("s2-labsub");
+    rows[6].classList.add("s2-lablogo");
+    const layerRow = (y) => {
+      for (const n of [2, 3]) {
+        const q = $("Layer" + n + "Track").getBoundingClientRect();
+        if (q.height && y >= q.top && y <= q.bottom) return n;
+      }
+      return 0;
+    };
+    const onMain = (y) => {
+      const q = $("VideoTrack").getBoundingClientRect();
+      return y >= q.top && y <= q.bottom;
+    };
+    function mainToLayer(c, at, n) {
+      if (video.length < 2) {
+        status("La pista Video 1 no puede quedarse vacía. Importa otro video y ponlo encima.", true);
+        return false;
+      }
+      video = video.filter((x) => x !== c);
+      const k = { id: uid(), m: c.m, at: clamp(at, 0, Math.max(0, duration() - 0.1)), start: c.start, end: c.end, volume: c.volume, muted: c.muted, layer: n, ...layerBase, shape: "none", enter: "none", el: trackEl(c.m) };
+      audio.push(k);
+      selected = { type: "audio", id: k.id };
+      setPane("props");
+      return true;
+    }
+    function layerToMain(c, index) {
+      audio = audio.filter((x) => x !== c);
+      c.el.pause?.();
+      const k = { id: uid(), m: c.m, start: c.start, end: c.end, volume: c.volume, muted: c.muted, visual: { ...visual } };
+      video.splice(index, 0, k);
+      selected = { type: "video", id: k.id };
+    }
+    const indexAt = (x) => {
+      const i = segments().findIndex((s) => x < (s.start + s.end) / 2);
+      return i < 0 ? video.length : i;
+    };
+
+    /* Cambiar el tamaño jalando las esquinas, o con la rueda del mouse */
+    let sizing = null;
+    const cvPoint = (e) => {
+      const r = cv.getBoundingClientRect(),
+        s = Math.min(r.width / cv.width, r.height / cv.height) || 1;
+      return { x: (e.clientX - r.left - (r.width - cv.width * s) / 2) / s, y: (e.clientY - r.top - (r.height - cv.height * s) / 2) / s };
+    };
+    const myBox = () => textBoxes.find((b) => b.c.layer && selected?.type === "audio" && b.c.id === selected.id);
+    const corner = (p, b) => {
+      const lim = cv.width / 45;
+      return b && [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].some(([x, y]) => Math.hypot(p.x - x, p.y - y) < lim);
+    };
+    cv.addEventListener("pointerdown", (e) => {
+      if (exporting || playing) return;
+      const p = cvPoint(e),
+        b = myBox();
+      if (!corner(p, b)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      cv.setPointerCapture(e.pointerId);
+      const pose = layerPose(b.c, t - b.c.at),
+        x = pose.x * cv.width,
+        y = pose.y * cv.height;
+      sizing = { c: b.c, x, y, d: Math.max(4, Math.hypot(p.x - x, p.y - y)), size: pose.size };
+    }, true);
+    cv.addEventListener("pointermove", (e) => {
+      const p = cvPoint(e);
+      if (!sizing) {
+        if (corner(p, myBox()) && !playing) {
+          cv.style.cursor = "nwse-resize";
+          e.stopImmediatePropagation();
+        }
+        return;
+      }
+      e.stopImmediatePropagation();
+      setPose(sizing.c, { size: clamp((sizing.size * Math.hypot(p.x - sizing.x, p.y - sizing.y)) / sizing.d, 4, 300) });
+      paint();
+    }, true);
+    const endSize = () => {
+      if (!sizing) return;
+      sizing = null;
+      refresh();
+      paint();
+    };
+    cv.addEventListener("pointerup", endSize);
+    cv.addEventListener("pointercancel", endSize);
+    cv.addEventListener("wheel", (e) => {
+      const b = myBox();
+      if (!b || playing || exporting) return;
+      const p = cvPoint(e);
+      if (p.x < b.x0 || p.x > b.x1 || p.y < b.y0 || p.y > b.y1) return;
+      e.preventDefault();
+      setPose(b.c, { size: clamp(layerPose(b.c, t - b.c.at).size * (e.deltaY < 0 ? 1.06 : 0.94), 4, 300) });
+      paint();
+      saveSoon();
+    }, { passive: false });
+
+    const prevProps2 = props;
+    props = function () {
+      prevProps2();
+      const c = selectedClip();
+      if (!c?.layer) return;
+      const box = $("Properties");
+      for (const l of [...box.querySelectorAll("label")]) if (l.firstChild?.textContent === "Pista") l.remove();
+      const pose = layerPose(c, clamp(t - c.at, 0, c.end - c.start)),
+        part = mk("div", "s2-layer"),
+        set = (k) => (v) => setPose(c, { [k]: v }),
+        act = (name, fn) => {
+          const b = mk("button", "ls-action", name);
+          b.onclick = () => {
+            if (exporting) return;
+            stop();
+            fn();
+            refresh();
+            seek(t);
+          };
+          return b;
+        },
+        check = (name, key) => {
+          const l = mk("label", "ls-field"),
+            i = mk("input");
+          i.type = "checkbox";
+          i.checked = !!c[key];
+          i.onchange = () => {
+            c[key] = i.checked;
+            refresh();
+            paint();
+          };
+          l.append(i, " " + name);
+          return l;
+        };
+      const quick = mk("div", "s2-quick"),
+        full = () => {
+          const e = c.el,
+            iw = e.videoWidth || e.naturalWidth || 16,
+            ih = e.videoHeight || e.naturalHeight || 9;
+          return 100 * Math.max(1, ((cv.height / cv.width) * iw) / ih);
+        };
+      for (const [n, f] of [
+        ["⛶ Pantalla completa", () => setPose(c, { x: 0.5, y: 0.5, size: full(), rot: 0 })],
+        ["◳ Esquina", () => setPose(c, { x: 0.82, y: 0.8, size: 30, rot: 0 })],
+        ["◧ Mitad izquierda", () => setPose(c, { x: 0.25, y: 0.5, size: 50, rot: 0 })],
+        ["◨ Mitad derecha", () => setPose(c, { x: 0.75, y: 0.5, size: 50, rot: 0 })],
+      ])
+        quick.append(act(n, f));
+      part.append(
+        mk("h3", null, "Encima del video"),
+        mk("p", "ls-note", "Muévelo arrastrándolo sobre la pantalla y cambia su tamaño desde las esquinas."),
+        quick,
+        field("Tamaño (%)", Math.round(pose.size), set("size"), { min: 4, max: 300, step: 1 }),
+        field("Opacidad (%)", Math.round(pose.opacity), (v) => setPose(c, { opacity: clamp(v, 0, 100) }), { min: 0, max: 100, step: 1 }),
+        field("Rotación (°)", Math.round(pose.rot), set("rot"), { min: -360, max: 360, step: 1 }),
+        field("Forma", c.shape || "none", (v) => (c.shape = v), { options: [["none", "Normal"], ["round", "Esquinas redondas"], ["circle", "Círculo"]] }),
+        field("Entrada", c.enter || "none", (v) => (c.enter = v), { options: [["none", "Ninguna"], ["fade", "Aparecer suave"], ["pop", "Con rebote"], ["left", "Desde la izquierda"], ["right", "Desde la derecha"], ["up", "Desde abajo"]] }),
+        check("Salir igual que entró", "outro"),
+        field("Mezcla", c.blend || "normal", (v) => (c.blend = v), { options: [["normal", "Normal"], ["screen", "Trama (quita lo negro)"], ["multiply", "Multiplicar (quita lo blanco)"], ["overlay", "Superponer"], ["lighter", "Sumar luz"]] }),
+        field("Borde (grosor)", c.border || 0, (v) => (c.border = clamp(v, 0, 20)), { min: 0, max: 20, step: 1 }),
+        field("Color del borde", c.borderColor || "#ffffff", (v) => (c.borderColor = v), { type: "color" }),
+        check("Espejo", "flip"),
+        check("Quitar fondo verde", "green"),
+        field("Fuerza del verde", c.greenLevel ?? 50, (v) => (c.greenLevel = clamp(v, 0, 70)), { min: 0, max: 70, step: 5 }),
+        mk("h3", null, "Movimiento paso a paso"),
+        mk("p", "ls-note", c.keys?.length ? c.keys.length + " puntos fijados. Lleva el cursor a otro momento, mueve la imagen y el punto se guarda solo." : "Fija un punto, avanza el cursor y mueve la imagen: irá sola de un punto al otro."),
+        act("◆ Fijar punto aquí", () => {
+          c.keys ||= [];
+          const local = clamp(t - c.at, 0, c.end - c.start);
+          if (!c.keys.length) c.keys = [{ t: local, ...layerPose({ ...c, keys: null }, local) }];
+          else setPose(c, {});
+        }),
+      );
+      if (c.keys?.length)
+        part.append(
+          act("Borrar todos los puntos", () => {
+            Object.assign(c, layerPose(c, clamp(t - c.at, 0, c.end - c.start)));
+            delete c.t;
+            c.keys = null;
+          }),
+        );
+      box.querySelector("h3").after(part);
     };
 
     /* ---------- Mover y recortar con el mouse ---------- */
@@ -8897,6 +9282,7 @@ self.onmessage=async({data:m})=>{
         type,
         at,
         x0: e.clientX,
+        y0: e.clientY,
         s0: scroll.scrollLeft,
         o: { at: c.at, start: c.start, end: c.end, len: c.len },
         pts: snapPoints(c),
@@ -8916,6 +9302,20 @@ self.onmessage=async({data:m})=>{
       let a = g.at,
         len = len0;
       if (g.kind === "move" && g.type === "video") {
+        g.up = layerRow(e.clientY);
+        if (g.up) {
+          a = clamp(g.at + dx, 0, Math.max(0, total - 0.1));
+          a = clamp(a + snap([a, a + len], g.pts, e.shiftKey), 0, Math.max(0, total - 0.1));
+          g.upAt = a;
+          mark.hidden = true;
+          g.b.style.transform = "";
+          g.b.style.left = (a / Math.max(1, total)) * 100 + "%";
+          if (g.b.parentNode !== $("Layer" + g.up + "Track")) $("Layer" + g.up + "Track").append(g.b);
+          tip.textContent = "Encima del video · " + exact(a);
+          return;
+        }
+        if (g.b.parentNode !== $("VideoTrack")) $("VideoTrack").append(g.b);
+        g.b.style.left = (g.at / Math.max(1, total)) * 100 + "%";
         g.b.style.transform = "translateX(" + dx * scale + "px)";
         const x = timeAt(e.clientX),
           rest = segments().filter((s) => s.c !== c);
@@ -8931,7 +9331,13 @@ self.onmessage=async({data:m})=>{
         a = clamp(g.at + dx, 0, Math.max(0, total - 0.05));
         a = clamp(a + snap([a, a + len], g.pts, e.shiftKey), 0, Math.max(0, total - 0.05));
         g.next = { at: a };
-        if (g.type === "audio")
+        if (c.layer) {
+          const n = layerRow(e.clientY);
+          g.down = !n && onMain(e.clientY);
+          if (n) g.next.layer = n;
+          const row = g.down ? $("VideoTrack") : $("Layer" + (n || c.layer) + "Track");
+          if (g.b.parentNode !== row) row.append(g.b);
+        } else if (g.type === "audio")
           for (const [id, role] of [["AudioTrack", "voice"], ["MusicTrack", "music"]]) {
             const q = $(id).getBoundingClientRect();
             if (e.clientY >= q.top && e.clientY <= q.bottom) {
@@ -8948,7 +9354,7 @@ self.onmessage=async({data:m})=>{
         a = g.at + d;
         len = len0 - d;
         if (!media) g.next = { at: a, len };
-        else if (c.m.kind === "image") g.next = { start: 0, end: len };
+        else if (c.m.kind === "image") g.next = { start: 0, end: len, ...(g.type === "audio" ? { at: a } : {}) };
         else g.next = { start: g.o.start + d * r, ...(g.type === "audio" ? { at: a } : {}) };
       } else {
         let x = g.at + len0 + dx;
@@ -8985,7 +9391,7 @@ self.onmessage=async({data:m})=>{
         return;
       }
       if (!g.live) {
-        if (Math.abs(e.clientX - g.x0) < 4 && !(g.type === "audio" && Math.abs(e.movementY) > 6)) return;
+        if (Math.abs(e.clientX - g.x0) < 4 && Math.abs(e.clientY - g.y0) < 9) return;
         stop();
         g.live = true;
         g.b.classList.add("s2-drag");
@@ -9011,7 +9417,9 @@ self.onmessage=async({data:m})=>{
       if (!g.live) return;
       if (!cancel) {
         selected = { type: g.type, id: g.c.id };
-        if (g.kind === "move" && g.type === "video") {
+        if (g.up) mainToLayer(g.c, g.upAt, g.up);
+        else if (g.down) layerToMain(g.c, indexAt(g.next.at));
+        else if (g.kind === "move" && g.type === "video") {
           video = video.filter((x) => x !== g.c);
           video.splice(g.index ?? 0, 0, g.c);
         } else if (g.next) Object.assign(g.c, g.next);
@@ -9085,6 +9493,12 @@ self.onmessage=async({data:m})=>{
           e.dataTransfer.setData("text/plain", shown[i].file.name);
         };
         row.ondragend = () => (dragMedia = null);
+        if (shown[i].kind !== "audio") {
+          const up = mk("button", "button secondary small s2-onto", "▣ Encima");
+          up.title = "Ponerlo encima del video, donde está el cursor";
+          up.onclick = () => addLayer(shown[i], t);
+          row.append(up);
+        }
       });
     };
     $("Search").oninput = () => renderLibrary();
@@ -9103,7 +9517,8 @@ self.onmessage=async({data:m})=>{
         if (m.kind === "audio") {
           t = x;
           addAudio(m);
-        } else {
+        } else if (layerRow(e.clientY)) addLayer(m, x, layerRow(e.clientY));
+        else {
           const segs = segments();
           let i = segs.findIndex((s) => x < (s.start + s.end) / 2);
           addMedia(m);
@@ -9118,7 +9533,19 @@ self.onmessage=async({data:m})=>{
         const a = files.filter((f) => f.type.startsWith("audio/")),
           v = files.filter((f) => /^(video|image)\//.test(f.type));
         t = x;
-        if (v.length) await importFiles(v, "video");
+        const n = over && video.length ? layerRow(e.clientY) : 0;
+        if (n)
+          for (const f of v) {
+            try {
+              const m = await loadFile(f, f.type.startsWith("image/") ? "image" : "video");
+              library.push(m);
+              renderLibrary();
+              addLayer(m, x, n);
+            } catch (err) {
+              status(err.message, true);
+            }
+          }
+        else if (v.length) await importFiles(v, "video");
         if (a.length) await importFiles(a, "audio");
       }
     });
@@ -9633,10 +10060,14 @@ body.s2-dragging{cursor:grabbing;user-select:none}
 .s2-sound{display:flex;gap:3px;min-width:0}.s2-sound button{background:#1a1219;border:1px solid #ff29463d;color:#eee;border-radius:7px;padding:8px;font-size:12px}.s2-sound .s2-add{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}.s2-sound button:hover{background:#3a0f1b}
 .s2-all{display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:8px}
 .s2-split{display:none}
+.long-studio .ls-block.s2-over{background:linear-gradient(#8a5a14,#5b390a);border-color:#f0b453}
+.s2-onto{position:absolute;right:4px;bottom:26px;padding:3px 6px!important;font-size:10px!important}
+.ls-libitem .s2-onto{top:auto!important;width:auto!important;height:auto!important;min-height:0!important}
+.s2-quick{display:grid;grid-template-columns:1fr 1fr;gap:5px}.s2-quick .ls-action{margin:0;font-size:11px;padding:7px}
 @media(min-width:1000px){
 .long-studio:not([hidden]){height:100vh;overflow:hidden}
 .long-studio .ls-head{height:46px;min-height:46px}
-.long-studio .ls-workspace{grid-template-columns:minmax(250px,21%) minmax(0,1fr) minmax(250px,20%);height:var(--s2h,calc(100vh - 46px - 232px));min-height:260px;max-height:none}
+.long-studio .ls-workspace{grid-template-columns:minmax(250px,21%) minmax(0,1fr) minmax(250px,20%);height:var(--s2h,calc(100vh - 46px - 266px));min-height:260px;max-height:none}
 .long-studio .rc-tips,.long-studio .ls-previewbar{display:none}
 .long-studio .ls-tabbar{display:grid;grid-template-columns:repeat(4,1fr);min-height:0;overflow:visible}
 .long-studio .ls-tabbar button{font-size:15px;padding:5px 2px}.long-studio .ls-tabbar button span{margin-top:2px}
@@ -9653,7 +10084,7 @@ body.s2-dragging{cursor:grabbing;user-select:none}
 .long-studio .ls-labels{width:110px;font-size:12px}.long-studio .ls-labels>div{height:35px}.long-studio .ls-labels>div:first-child,.long-studio .ls-ruler{height:22px}
 .long-studio .ls-track{height:35px}.long-studio .ls-block{top:2px;height:31px;padding:3px 8px}
 .long-studio .ls-scroll{overflow-y:hidden;height:max-content}
-.s2-nologo #lsLogoTrack,.s2-nologo .ls-labels>div:nth-child(7),.s2-nosub #lsSubtitleTrack,.s2-nosub .ls-labels>div:nth-child(6){display:none}
+.s2-nologo #lsLogoTrack,.s2-nologo .s2-lablogo,.s2-nosub #lsSubtitleTrack,.s2-nosub .s2-labsub,.s2-nov3 #lsLayer3Track,.s2-nov3 .s2-lab3{display:none}
 .s2-big .ls-media,.s2-big .ls-inspector{display:none!important}
 .s2-big .ls-workspace{grid-template-columns:1fr;height:calc(100vh - 46px - 150px)}
 }`;
